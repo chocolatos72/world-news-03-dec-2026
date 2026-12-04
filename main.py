@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""THE WORLD TODAY - Thursday 3 December 2026. v5 rewrite.
-news-image-20261203. Pure Python 3.13 stdlib. Draws the day's 38 verified
-stories as one newspaper page and writes /output/entry.png (1024x1024).
+"""THE WORLD TODAY - Thursday 3 December 2026.
 
-Fonts: DejaVu glyph bitmaps extracted at build time from the system TTFs
-and embedded below as FONT_BLOB, rendered by area-averaging down from 64px
-with a gamma lift so small text stays dark and sharp. Deterministic: no
-time, no randomness, no network. Two runs write identical bytes.
+One image that sums up the world's news of Thursday 3 December 2026:
+43 verified stories, 13 of them pictured, in a newspaper page drawn
+entirely by code. Pure Python 3.13 standard library, no network, no
+clock, no randomness: two runs write byte-identical PNGs.
+
+Layout (white-card newspaper, navy masthead):
+  masthead + region strip + ORDER/UTC strips + 3 big pictured cards
+  + 10 small pictured cards + IN NUMBERS + 2-column list (14-43)
+  + world map + DATE CHECK + LEFT OUT.
 """
 import base64
+import hashlib
 import json
 import math
 import os
@@ -18,1398 +22,1708 @@ import zlib
 
 W = 1024
 H = 1024
-
-CREAM = (246, 240, 224)
-NAVY = (16, 28, 58)
-WHITE = (255, 255, 255)
-BLACK = (18, 18, 18)
-RED = (198, 16, 46)
-GREEN = (30, 138, 76)
-BLUE = (31, 79, 163)
-BROWN = (150, 100, 55)
-PURPLE = (123, 47, 190)
-ORANGE = (224, 123, 0)
-TEAL = (14, 138, 138)
-GREY = (102, 102, 102)
-GOLD = (212, 175, 55)
-MIDGREY = (120, 120, 120)
-LIGHT = (200, 208, 224)
-SKY = (176, 214, 235)
-SKY2 = (205, 228, 240)
-SEA = (46, 110, 168)
-SEA2 = (70, 140, 190)
-SAND = (232, 214, 170)
-
-REGIONS = [
-    ("NORTH AMERICA", BLUE),
-    ("SOUTH AMERICA", BROWN),
-    ("EUROPE", PURPLE),
-    ("MIDDLE EAST", RED),
-    ("AFRICA", ORANGE),
-    ("ASIA", GREEN),
-    ("OCEANIA", TEAL),
-    ("GLOBAL", GREY),
-]
-
-FONT_BLOB = """
-c-rl~-InD@b{_UBcKMe^wNRNSPMt{FV;LB<87+BSXvvl}qG*aNW*}LX)3k<6B$FC1zJq-suO;8=+Rxxe;gcBq`@S6!IGI_M)m=S3
-O)9$!2;cyL_}Q^z|L?zg^+&&Ye|`JsuYUKhUj6F&U;SzR!#{rYyKgUE^I|K$*@}O3`zzdj^Xu2ImVfz|e|Gb$-Q$1t>OXk(yT5;V
-`TC9id-duMUcdSe?OuExUtfgR7niR?eEq85{&JtY_P;r{|E19WH-%~4|2N=oTIXo*_WENz(`ujn=dZT!9uBYH+IP1$U7WV>F7v4y
-`nxc7-=Vnt%<BD*wrY>z_12f;>+sh8e>DtaKcu)dXgl=FcFyb64Y)mr?YtduyI=6s_FG<Ydwbv$FHh`Qn0a1!>OOJ%<zL2A`!8!S
-Raev}){o!*l6`*k^6)bZ{eQd-eK@{8zP>oTK5XZc4Sllbh8gg1jU(O|0|CU2%_C_Wo9!#xhz-_(Fk-k;fBT`|U}+w=kzB8bemlpp
-OZ^zeICs-Jh8)u}t=oVP>820cho(M6tIsOjs@gu3w^6~d=W)eI@)&R@;G?U(wH?`v0mt!ZZ*3pwths%RTXXwk7_P_uVIAVs-)?P4
-{k#C=m$c-tHF)f;Ei<Q`eOc6u$?ALgxbP7U^MA4p^S1IYY?zN%ufx?g%n7p-F?QQqDWL0HX|^8RqaXI;XnnD9>8zBt&ur__#={<1
-t(MLnTjp+<(8?i4JhuImw?VS@Y#_0Y_PxAyX_>6S{klCluXxp-9Q5i47~0lmNC2B?RWF0SiV?_RYYV!b*R70>TZ8e~Hdvjt2&FLL
-F{^KTtS64i+m!M4_7#>kY}64f=XDM&<-y>`#>hIJ10F-e?6C!XvJbOQ7)tcXhLU}<$E=ePpW<-X80pomMS67`O1;``!?A87xqWKT
-SGO^;jvF-EnzOZLL&*l)P)-0<>pUR@V`R55_5Z0MxA^)JQ-9>tV`wk}Bfu78-}9CMa@4v)AGX5EI;X9GF}4DReKfp;*X$h*TPMhy
-dt!9FPu#9y-(KtVTLw<R)4?C={2~1|TFVSHw>Ea@tu=PB+idmL;BC40`0%s=f?)z{qjhpy;)V>i_tp{XX&bU}Ye(Jya(i=|mhHkW
-?K9i(&sc67!bn)uF&kE}-|{dD7c2voG#4hCw+#!i#Y${sb)t`$5TS&Xeazc$iMR1h^kD@q>F;!D7&!vT4C-<;G*gF?tNK5)ZTJnh
-!^qw6?$ka07x46dZks2bzI=UoVQ9br;hU{eK^uT(gUxAQ+Av&)8P7IY%Ye2lBTg8cTuup-@zPV?y*~E?>%<rALz$no)zAmDWwv2m
-y*L2j5_1{G`v%?o9d`48ZeF6B3$ddi8^dMWzX@YGpza)1|AJfDKeqyc`wl>!Fhyt~i^~Yu30`Cu02(TuJ)j=f8c?sgtA6rJr8zm)
-lVLsEanXyd#XoQ0;J+YQ1nhpee7*Jl716U6snD6Ozum6CP22Um4V|s&z8_<XInGo6q5tq;IPc0D)nk~jGXT5w#5A~ReZ0#XsBX{S
-^y{{tZism7QQ!K0t3Q0b)&KR=-v{=xW_KjJ-WoK9i`R!MkzE66i-EMnK-z)W9w(xO@Bd&TnR6#XljIgJu6R1}bPz@M<v#s_2Qjm+
-o%lXp*!tcE>Xm_mA+ik#E*q@O*j36Ef5V2lZJaA_Z6GsarCXI>S(T@4eS|kwA4&HEd;a)jZ~Q$rVx!L97=&%>>eaOE`)Pxh(>79_
-jood(LC*HQh3)R`mBZF<Bh<s|<H4qO>gqr1qW`l2@qacd<(~#z|FH4t-*Z)^@O*VIsA`HYYnfMNU426e_JGAF(n@<DP_}_t$Bovu
-j}CihPjnY-?GvpE!4iD{`}HFbL*S0|0T(fY%KgCog%=OJApLuI*+u`d#~z;ePHn+t9D}v(h7Dz_)dls3ol{TQZH<8jgrlRO;<y2V
-E;y_w;WT40Nn{M9ak$@dL&m|-wS6NRW{rkouWbN-4|_B>PHf;miEE%Duwx&<2jJR<<&wh^#4ll3X7MW^Cqx}#=^Ha?n@-4}X>70S
-?=fT#2E_fXt%QCCJ$CJsS3)C5j%8A~eIeN<{kRs=t+}0a+sQ%fYTRQ7Qq5COLLT+4q{~6illb3=HT!MG+PcPX(S93Gy(rYr`Lp3V
-w8M4c;+*PoM3oB}Mq@a(o@Qh2jFZ?#AQ`E#v5NNe2-0nd=>2<fo$9#AS%NT!g(Elbj%7s2TY?A_@jmu^nKXFv`j+xu(uex`13z)r
-4la;u{CsDeMSs8tPuTCSK(|IvIySP&fXo;sY=xvaIV!7z0~TZ8FoK8Jwhb;u^-FDH1Gz5MHLg$fkn7Z*1_a&VUPlD^z;%uKrht1H
-J=!>RvNk=K9^6YS?sXXM6mT!2EfXk9@LbV|4!bw6xYuEX66tiTFMHbVW%Og*ZS=XN0oKB|u)mt-7v8gh?FLB-#LXvP%*P`92)>xH
-=9etee|rw^#7Qy@Yft;gr}=+>#K_9&9-P#j*a_=BSR*6AjiDy6Pnxw@psPg&TJ?RI`RB35wL|0vc)@{iBNeco<^|gs))~mn8$(&G
-*aM>$gcWVL-nNT5YNz#fiX|hb=vxpr9uqtTBRY+;-}v?(>^@M;NTxG)oVKOlEMj8evgEfwh4(gMwoi&x>&bp@+q8k?MBWB6qHYF(
-|A5v+@QpohoxoLe<RI_R<|A)q+`4^y>jPd4tP5;dPyS&g7d9CXgP1VbHr{uU#7ZoF>V<|DE$Y)5^qnZg72Kbi1#wqbMfdm-z{3o>
-{u;s$K*Bv_JO-3wSBc+wEi~^><Ti#XK1Jg>q8CQj!nREqh$<Vgvw+?0C}#*jKK=OkBJ$$qiN_#(=~=-#v9`Gvt0~chgoDKW5?g{E
-TEts>3xGPEu#CAOEJfCRl6>Sl5A~glR!`mq^7dOp<0K?gB&TW{(F2C{svTBe(3wJG-=qVHp#jYf98&wj*av<=@Xi5Ac;p5PNBv7!
-OZT6<;(FY&6$k9-6BI#CStB~ELm^_rSP?VRfh3L-F-zZ7Nm$xp7D?8Ka)P1lJ{lsQAqw4oNRUB{WD|^;i^6PU@5qj%S8yo(U1Pd7
-X3GQsq?%tDqMNqqIvW15jvuy>2re_-|7|d`S||9Jadt6x5VTUt@L#g}3sk?+QkO=0QgFEv)Bv;?mNkI~ed;s*SJ_wbtQ&Ssyjsb@
-&J?JcU>Of=3v%4h*}&c4zbev$1EdE~+SuRk4RzlWvpxBaycFVu5GKib>cv!OEpt7c-;!{D+7W5oHMCRc3u7;$%;`AC6rpTYUYXyW
-eKvdTuVRO~hPKjf<&pz#^~1!;|CtZRHapvJn55v-5{<p+WB9zk@zXW#J{_!?|MlZp`?j4g7ld$BNq+b+<T5rIF;SO&Bgf`^J~PPL
-0$s4|bEbJzZQ*G^U=@{@Uz%I};55BRUeSZ2MC)BUU*Bl>Fl&F`BzI9H%>^;wteu3~tVA6kkPj#eASn9~c$9-Zd$LX5NGyT$A{sPN
-W*3EZ$fl?_%l;tgH2`>&z}h*pxkwVBxS=?&D>A)vuplS0sQbisj~cc*=HgsNubimnzcF<c6tZt$AMyXIR%?(PSZCK&%#zQ60?nPH
-*1QUoDC|K$!XQ0RukP6`$>cgQq+4$Vh=vsxP2W}<h=iCTW@4Eq+f@5Gj4PBAr*62Ow>ORWO1DI7VLVa>*A4HoVYRJ2(=F6K+t-g!
-p>B8IQ7yXtb{8Pt4uk2ZR|B5yw|W2DSbn?q-_jkluydI1z0Qd5ZC|=h`rdq_wxl&vV)(%{WO>8bC)3(mA8Z#hp+Uq}V}lMMxzz~u
-UO^Mtk$Wn)T$$6}+CTNJPx-aak=FFW#X|bur&RhnFKERAL<U17Z(e_OVdU%a66C9-2z<1tnpRgZsc{ZPMH`j%h&b7TZ=4-3EUYuJ
-g^dLx%SWO#S;k}WQODXr{Gf5Mcq9str&W(+HNg~8gyKb7uqYI0szTxywQ>w%yeO$4{>+rt_XT5>ZOc{KTqRLl8<e!<pE(L+&>lu*
-Vn?i;$U5_pYYo)M9j-%jY}Ri3$Zbq`q(AyEi_O<a#DB2q+8Eu!ZA3RtSaps%!)n1bWo#A6Kyvi+qcgex^vrpF<~`DS994YJttCWw
-5@i;(z8c)N%j*ee?T9*4QZaq<+<)}<batLqf7ZEoy;?Qj@NwLYuXyR7+jLw=qVv|Z!VamG80l;Gw=a%lZwBfBZP!_)<`iBRXwR!8
-0TL8M0(x4xNM?s_J~geqZ}(lhAbmY*m3-;jORH^m^>gp~7?KZax0Z0`3Z6<YxwlfcXIOKVMiR^v0La9!!{A7*-&2GfG@FjersFMF
-$A;C)>R9Tko!ltLmx<(73q@OkOY{%IFmh!Dz=uh5Hb9Xc>&h7WzNoJ!QasUx><i^@<h2ScHb2D4EmK@9|DAt$_8Vc>sz=TBeoWxM
-Rtoppo>S%mZT@boD9GWc?nk%Num|xPUmK%(CFFIe)8mA$lf5E>*<i=>*X++M^vqrv?l;-i{!u3!-7EqUO!hEwo*|6xfPL*z_40af
-Ry#GoLeWqE#G{|6b>DzWhfmIjG;MuJw|oSi9ITVWGfBVyw#Wp6v6#(JKlvvz^>a_d6Q}sXQ`xhgIK8}<XBzRnPt8{K=%gY3JwrAw
-&5srL2e$)ShXPN&7fx7pBu7TaBsq$v7rt=xKgFq>V}t+gOb$XHJ3kk*q+IB&?{UtyJU?<C>`b&gKXXpyOySyeb}lTH#)=fGV<_3V
-j1(b}#dMv*+}BNZEjy4+Pcr7`jrM{nmmRcv3@vI$mjMF>(Q$Gfukv|?*DI`7;R_3I_`|*?@JYVNCnrkAzGB=TyOE#qT7G^4&_N34
-Y#P5Qc1SRRcnXmXm5BVU`}dSK^&hZHUr}Xncx?vcjm>Ra9DL;rf7gl|-)$h3KpA&ljAkclJU*!vNaJOSvAP@>$oU_(lwh;^jj#vs
-O)?QT+Ak*AKZ@2HJMGS+!|mvTm$B1!K6YyB<eK}*b=Z^3t|n=}mdO>GQ!xpRq6A=_Yp*4zoRj13Tc@cHPS^K!bLooga2XoX7-D%z
-;vQU38(feYXA$Jx<U+u~1#ZjiMhTP8!&ua|*_U#13_VIivhX(&h5}gpCfZRJoQ2UFeF7X2ua4D<ML*CxSO0(4k}(%`8eMun73&uX
-GuMXda_M2$5M4zS`jdRHBUFm^4>Xb$;lEG>IaG4vnZJeP%P+Q}J%M!%uiw7K&`LryksuGx78Cc;=vsg*$mwY{zAL(2kr%Jo5fx2}
-f@0nmM;5WrLMhUy;To%MEyd);X#N3K1dry$&J1CCXsLHajudF>>sstogpG<9Z))*AsJJb!T0E^PCYNLEijzxSc14$!oEJMU4s9`(
-Vt%sdF!E$E7k;__WKq=Ze_!m~Hv}349-8Jd$=PN0r66#fi|LLNqjLe10wlXaUkZyCRxi*n`I_81Af#hq_5#3g#(cwS-KLoA*)_CC
-Gp9GQki9SiBsf_t*!x~sXU$ERIR_j5<gk0e^pq$h*neHSnxid@UKmOtdtvrMdQ_OaFqWw-6Pf$6&QwTE0f_S*_dmKTT$~A}T#@4%
-<s$c=D4QCFR_c*}%!4fIx<&*tOLTzcM4@SL5`WPq65W{P#?4&(#)Am=&Mjj6M(;OHu6=Sdu+P5Xbu^Wh&w4xV&l^^nUi#vlE4}sZ
-m+?qGKt5t+2+Noj<%*AbnFgO1uDsdyyr?~|p?IASSf-so5<;0IVU5J6lUOIoc3jvgS&&3Q)A`-_<lXk!QFm3Zgr^h$sSWI8k#$xv
-O69O;ca@1P-~9vKor_&Z*%;SG<HaHWcE4IckpKJD@>{-I+_cCQpT#_OkcUOJoou|IQdL*ETT~ocWjR%^0E>TQU~v!=anY_s(X63r
-U6S+R6kBwIJXO}A=tamJ$Et_{AyXyJexs`*=(8KoywX(4uk7TvB;*_YOX{n6M4{&-$r+vY_t|6@nmXJyE4V{e`AXB<&f5|84NK4V
-c2;l4`gmc>cCzK*j01LNo2Gwk2=lG9|JAH)C`JyscT-JR*}#s=z67t!3I3SFyh7F40SeLzmG(6*Hd51mxlSU)yM{(DcDkVes92IL
-^U3;Y^<+uJ-n)A=Pc8ghU#x1@!Kow{%K7&n@KZ-x;Q`<8=>7Q+c>xsl0W2)+zf(T}IjtE+jxxJUedBm5%?+Ucf8ag@=aUWe#UL~W
-DQ=PCvS+iRz%<@Tb#pB`R6O7nL3ca}uKn?)F2<r4?smH6bhh&U_B=i|^2<21oGhn<`_une_9r+2d7uER<jTc>Cl?GJTvWKsl>}b~
-k+4*UOEDMRN_lk!`7-=%c&Xz{GHPD*cJ@i=^fnbWa%<$Svq;m~iSVA>VSHW(`OGe&CW>x%bxF)nQBK)uZ2JDm6Gj$Uy2mRw>OAz)
-U;8gE?GNs|ut=@i)gJPZEaXu71ASD-ZcrTShDlld8iN}zERvbKglk&$NLC+4w_TrQVlos#*Q!Ud@RNL)<w8C|h{s1JZQ*Mc)XUm_
-qa&mt3$9pxaLsb|t=tz-Svh4-U)_-D%=_6NEygLuc{+EGNQI>(B5c0?ClifaYQ9c|1gFA&><e)#;}E&IrXrG$l5$Bv2L4i8q(Ls_
-R~=?WJ0zS@Cn`*%c+7=>2k?zFh8(p&Vn^tT)D0Z(<Q~qG?9Z-ji_~Z5nKma7;XOc7q6xFjN3Pb8rfAnsH)M^$00g7=<;r4A!YImb
-rtpM&wb?49MRQ9R2sBW#6wP%4>ujI+V3OA)-y7Q^Vd@U6yzLX$goVRG|0+2@z(#MNcyO#XYl|BcO%y!3U1BVzN0bi~q3KfW8RSd8
-79)n#a1Yh!VJ(JFBdOF-fvMp8h3vNjmzzuhuCn8Te@a~NW^bZk9045Fj5_!r`G4>qC_<T+YHkFrbd;$_CxFkgzf4@gj1OVvCNjzN
-Wg4_PIr_HZG)A2(q`lkT<+1|f-oh(a!>+vzSSo{}8-1}!kw*MZ5hISW^>y84r@FE#Ppgn!;4&GbD$iQwu-t+}lV&zngf=-I%dh~2
-OW&2-MrEm54*DV5^!$>vB$s|QumZ|`?kt978C`ZovsSI^YmG|BW_j~`(M^G)<?Bn62W0DKFjXQqwJ=u6_>ZwYrwZ<CJN#pv$sMio
-W1m|_<nh_&<Dc1loJje|WJGF1F<c*bx)*am31y^kEfRrs2`dvAX*-P?@fr%|(P^n;_2{%#y1$-6vl`A%u~|Ch)HSQ*{PcXAc1@cV
-aOQ?unw85VuuYL|x)wG05|feNr&=<aXZl4%456Lgpc{Vc{%@7Qh-~%GA3Myuact{&-a4eWj_Pii>;GB@_tx?K`O3~Kd{JdDZC$C%
-`uYc)E<_HyxWaU0v$*JQd(-?OIt#WAI{TQ@({IZyShuRFtDx_Hc8>-cEM1%!#bRmvPKsVE4wWmeehW*n0!eW5gHuzac@2Y+q+W4P
-7T7nF|2KPX8qdQLd!pj;4{dZUV#Mi<c>ulrxcQW8_WuRn+UDeqEg=i>urb~n0bmB}9b>~RHs2dJVU9`guN^R*e`JWx)NvM6BAO@R
-E2r*@JYg-aOO(PQOiEhe#}z@DKqs+){NFiFE$-r!i_u8&*A|trRk=V!8R+V!C^B??gZtdaZ$V}hC@3C_b;muV1rZKicH4F&S+!%@
-|CkEi3&g*>G>Yg|@4g>ToW?JFny?;0dk`+o1Ehoiz!*_lg0UGX{bHP&_|&N*@&Cn6s`K%OLTQV)%-UH(-d)L|mTH1njM9AA-y5J_
-3EGZ?Hu~44Vu>f2`HTrOK!Z0Pjd;xjc_5QuX2?+rS~uT+6zU)~>iJJU0yn`Cb@4+~=4M0@iUNA;;4-*{yI{K@3nG<2DGv7qx+-1!
-<jKV|U*bgX;p85a@`voRmY!iD*kNcIB~qnDz0@oVBZDmYhda%FTK!bpqL!(hW7Rv6Dd{rZZh?xW!m?q%ZgJULL09eyK{_|#01^BI
-UZ^Yor&B79{7FZQUiZ|o8W8V~OA|)o{0NjtI1{u%Bnc3opt(p`VtE~kDyu8Ph+Gy@W(ZH<FWZeFdrndePzfw2v=vs38GE4(#ys>o
-3?Dyak5kYbUhvuvcgWl@b_XrE#TVQqJX;lRM!R=xpoTCsdTh?0;5zWN>?>RA9IL+ZvT9D#!qbYyFiGo0L*NOaf7}CPI@g=_p<qiJ
-<{NTF+%*}DFuMtnE6ch)|K07xU|;4k5h5hqx~D#@%T#S0w2=h&86cuwCYgw4#Sf`b;XLTuZ^z|C9@DyGf|!T>B?9UGDP6gtHn!kv
-h#~|Rz0m{m!L+-a0%PH=bkZD3U`N}sqfRv{;Fmo;rdB_YS^5f5W4FTFOHcviN+#gE#Ro(|v=q*fZisug^ofSN%PcdM_KjyM`eAQ(
-bn3d=X7aS{Cx?)Y<%k)sU5vp<9R9!9Y6_wf0#;L%Ew-zuFV0Wxf*8N#-2`l7^qj(LcFkSNxF|EqF5F#5IVQVh5bLG<D9Yh*qHWMU
-op`UDuW)T}tfr)<@~3{6K{=!A>J>NBJr}qU2p-l^qd$8{#?I$PfspSQ7x~1XoSp8%rSV^uRfK?=8vbTcj6d9>_%5fkTS(AA|F7n2
-5V`HW-N@-6M{9-Jw6R=Cw;PtU&_g!tw;Tl7&pk+?w>^8u$QwO<1v{aUb(G~q@2F(;an4Q9&(5QPdWg(6lx7K<*~HoWEv`U<y_pQn
-2cq8-F>zFA#ThQL+iRpiZe3t#6iBF30Say^a}dZK`QU@I9?PgN?Ql2nd>(l8$1iGx?ughlG@b6s()WL}AvuT~zbee$Qgmv`Rgc)B
-JMB|5!K|;*6dClUs}T!#(G;JLa`+h+O)x}-Xj)4!#3$qSOeKs<Uv-4DN0t0D7cYn&t={e8iVKf?Rb735YFvMjRY-CnIfhF$B;)u_
-B9iKG`}m{<_rIT!{HMR0B>(pj7tAGi=lO|4{I5(}69~nJg3|`WdmD9qYnZV^la4?ETTkvr8}DF>*d9)$VR(lfJhY)Fo5)9V8-?<V
--Y62sAYUEwi|X31tZQ$Dn=Xl)rV>jCv<ddx(U!o<z@&zxjCxD=_7z;uFuS~$)l_K2SV}C=cve;6)~eV-lRU(a;9np^MNCh-hEY}O
-Zw=ENvAQgXRHsI{J(pCo=+d84Fn?hZ;L9u9gkDvpaaAQ}S&j}*{FpqAM97{<VtLt{-|t6=BMje<7AVW)AR*aG$cz<}G>M9##2Nex
-=S450Z@AR3ntPRz;fgfB=&lp%q7R*B{|(&DPJf*3=_Rf>c03XvlCfkmtFu7(j&^$w3Y$;p!mo;f!y&md2spj|>JnpeVLpEFt)b3%
-8_+8P<B8%E2n?n$$Q*}04VWR4elTeY6!ZtWoUfAfE1W9Ld&s)cB7^$Pk%l+6k3u^VvYT6g8{itfrBv*0r&MXI8%Jk?_C88$jl8DV
-wCMXvujsD;566hUb9XZ94H!N~IH}nnuOmkUF?1j($Z(%mRQFWq#m>VMz+?st^*oRk2#B~Dv5hR`P&z8zjsJsqrJD|L=CCNx8PPts
-IwJML8^QDeSxdH0UC;eZ;K*czV%*v}TE-Fk)V7bFWCJz}L3e|T0|Rxj+{--fXANHKKIOuT9<hG#`1~{_k->;K?4iWx2PJdQ5La((
-SdEC|um*4u=2yMDm}pR7XkYPP5TJn2veGGqQENghlRvrTVG}iXawYasA)t*-D<hmtBVpoSa*PbqGeIE)Pn(qnY&77ANpYE_xNk0)
-W#KQigosv(os1jL<{IA=BTh##@~8kB*jxpHi;S*Da;~xm<N}fuZXSGm5~8nLkGYJre&)JjGFMFBy~miG)+#8-nqCc8+_~{JvFBuS
-CbRXtHX+;O{Yk4hMRS8GRis-GZR}<~K>NBW&TBhyYZH)#A0k?MD0?lIrLYn?Ps!0)yp|bWGD8Ye+O0I?qE(kR%isb@8Hh*66myMw
-{P@x3(WBRloMDe%+oRmY;RQGys<m-bT#0G^idu#vMDOmjAwzrap{ws$zS-3vZXQa_sgxQ@?K}T0zjyx(!=$+7-q4q<C;I`Z0~UUu
-rqy2*2WQn%?>$fqhVx%j8VIfR>Gj+2X^r>G|02Hd>&Fx3alB=+H1#cPoVEUk8kI+Y>F&x?0V9Qm--X=!p<t<gW+t^2I9(1##l`*q
-D4{Ch8+~!`$ejw;`892a0>vBmj0yHsV96tcVtl}dx<nlEP3u<U807!^e`(-AiSZ>9X&|xEI!OF$yj_<pW}XG*yWO_#JWR)JyKakN
-?B<YHlF;N)Z1$sn=WqV{|7NlbxZYeGjg)>xdkr0!&uTktgxACy$nG?OFj#6u|ArO8Im9cP44cl2W#aPp66>2#Upd%5>=pf6?nv}9
-c~dI-);1iojh-UfHmYr?!CUN&ec}t<`GM)8^wIx^A7%85D<6g#nY7UGfOKNsiMFgpSl~t7veRO3^Ya^lV%y()%Ymc#S%34_|0gGy
-X-(cLt;vg4_uu^W|HW{Vc=s4z_U>o=tv(a~j^9Bdm19sM6*}Fnkhd;o%;U+HAZj!jWXYQJkwSU6yk06SpLq2Lzb?5SmDlmj6L}qN
-@C@b{=RY6&+s+O#-}km*w}&t<-L!F9*W=?uRj^!7k+p<=3?+}_1{H7d9cHfD*tgI9f7s`44A3YtRA{D-Ck4hSWuiHY>Z#bJOen`o
-iwv)ziwbW_b7NlG>KJN`Qy4rrnAqr=vGME@0pem)<6LUg2T~|Ce!R(fmkM%y`tqqJw;$;J1N1)Zo*9$U<R`|Y$=O)9!y|O%*EJvG
-;*=j<C1S}%FneZ@sR&h4jF#x{I>i*`p-UU!<Y@!hbkmJtBd)f$L*6Lb_u2TM6u}Q5T-iNj9#Q1uB=<8;PLT6@s%c`lSKq=<1Xj$p
-M?_OEU61`cvuwCEdDFv&S<-Q%Ri}-6+J3&?e(vUF9=EL_-So(KHS{GZo7l;h^t-HxCLbe`DS1-9S%E&erA{)Iht90GNdXfCKbR<J
-fk`%I2nCqrF;*y7JUn0c0&fnTZdx4Ch{E=-L)-8~TJ>6z#rlf*@4R4N8-u`xt0$^}MwU>@oy%gceP7QWIyO5GK8xkV=a?RBu>@kM
-UT}%;(u`g$pTa0lfxzw%I-yLA><$~e@9?!o!S3?4S)%|$e7t6k3iw)D1oC_#b2`w-DY%1`+tV--YOy3izQq&GTaRx_mWpBL@H2Vd
-$!?UWLiq>GG*Wp89N##SA{gaG-b<YI>Pqb4cvEpHZfUArXk5S1oyF*N7bACum=9pWxAjTA^b`@lxL*)`cnAXm3>%Y-+?vTq39}&x
-Bkfh+!(!B!)C8~92{}M#Gi1*urnD@J2zfs%a?t~9LrFiD5L^nN&s3o+TdnMWOxovSL62W;H+nn~Et{&+Mb30*UFe6@4QF{2w`~a9
-(Od3D=YM+AawuLRXT}9$Q!_fnFj`#22{2v`4vYzRkc16zmo1Kc(iur{`C~skIx`Y;`#gaej}X9d%Zp>w)r>fgzbqa69X31cn!PnT
-EstO999>wEO+jbUt|@@m{8X!P-+tdck1F{PZmt|AAgy}X+VjivyoQ&>M(y&dY&4G#-)x7kH*CEz;M<|wU~Af7;CeP3PFpw`U{A{0
-s*(rg8}J<7z`Ljg^`YixzpJK}T!t4{i1%~>!02j3^ubMMWPBnyN%kn?U-ZEj<ud$XKK+she^zrFZnJ964n_wW<+joH%e<y-_uY0C
-OH5?QH!t?zwn;3b(hGh?-ssW@_HDTyVMT_Xp3p<4_5ORF9(DV`l~MKc6#GNB{hx0_$x>*x@=6uTEQRz~(@yI9ZK5NTe)K!}xyN<q
-J3QWe?=v6oJcNG9N_fFt=y1?3RMW438k#z!21opRTkjLB`C#Oq;D&|-TgaM<gu{^5<qs&r_2UD4J5YQ;^f@5!1B(53E24&48S2$1
-KGZhclw!|Dvb|_Jdok0?0L}{N=B!9wtM7L;%ix7&8QdU1>GVbg(wlniFOs8Jv*vpvmNsNzI1O7;VoGO4+~WrQWBq_sKrRw3*#aF3
-WapQhP@Wi7g2D*Pl8#ssMnE7VAao2L>_hjfs0z>L?&4Wye|KtxQ3Iz+lyrp($@Q@KVgCGsJ~wSBVi;Gu1a!W)!#j+}T%5%Y1?OFr
-<cWuNI4-#;#*!NgdTZpGp~nlx!$`so3vG!S8fLXZV-zs4B#uh8^LcqZHmNJ()2>OGx0X?zLoKd_Ld%}FLO<pDDPAA!`U-?8qI8*<
-e?D^MU@DD;xIqR8OUW4-vmsRm=4Um_--Wi@lV|xOJ(;>nLQeAKTZ>-6jV_urh#jLGpsksHN~mcj{dNPFjYTm_KwQso_h(XbxSb)P
-g(*i!jl<P^#zIe2F?I}dMweBPG8rVy3@Ryso|rlsA1VsVk%FI+@J8V*yGD^A1BbQJ&W|1%OF}DpZ^V+#?}8#mEw)sG^NuC(70nml
-p<Yyr!Nk|_F;mVApZXb=tXc7NjT*}lspFwPT;Dm+H7jrriH{a>81`!%@?8Ma9U#mg-n^~nqisc&u`eNkWVA?bu~<p0q}5BdzVjU@
-$!cp=m^qW@RYXnM3U<su4$W{zpk}EntAY!RzTmMe5HDKV@@Q0DzBSh6%0!DG?|{bx$UO{S#N^##BSgaw2%L)I16C@08c*j%YlH0r
-=70f2fEp5T1kk6o1mYW~;*HDm3_;Yi<+4$qTBvE_o!=Gw)iu}P%AvS~Uhf0gbwpa9cPX}~X2^zp9`I)H>dotVv&t@Vm1=~2%AZuF
-98Z4Z`l)Z^7kr~;+j~U21Xu4<Ent%25tzV|+Zx&!onQ$fSQ06On^Md-XLtFmNQfv&U|v~oiY?u+$VSh^)0k7sm$SiB`Pu|G%!Vd<
-8J)8|Yp*?!qOr;r)Jw-p$leD}9vU6r*6ev_!=#i;igFI=FX~Bw{+q^!cVNPSbRkzt0g1NhMhwQ_wiXX);?qUEW_?KLLw^tEeg>-#
-^MHvt2jg@F)Mu%YY}`%O|H*Y+c?U#XNhbcIq-kCtrx_7I0;t|p7eVG{9?)~xWyLc`*ll%Pfrm^tT|V{O|MME3N^BPA2m3W2yR?+V
-cgAfT;LU$9LqU^yKx;wO$I!~VpZx1dn&K1yXo-a$#jTIOP=n7C+l7}Ww(F`Azln0|&i^IF*-|WJ=Ju6hAv09dn3~vbZGr-%5(8>&
-A_mOGb!Ta8apd(pl~-C(lY~{HBvS5EU6a{?l{W3si&)z4^7rZVc*9eP>%wOwu6ue!9t~n_f+;+DW!=@@#Oo?amWQ)hog5HC3mfYh
-Y!ow(*6c#_@$<bB_3zV~6A0&0c_U__NNne()U!2j7<LY}7?Ee(Y*ZkqKPheiLy!lpcoKv`AII{~o;G$48rd93eFDKjz1ul)^v-Fc
-k6k^N!!Wep#<(KjP4DeW%M(fIj!ja!CY@OEFDt=J7Ui5%`~y|FI%Rh4I1s{q&)J+8-C{0UN)~xbGL?-8lq`1wF6=-h!OCtMeVCQ?
-8&+Hm)!K$}4Vj_sD7U1xmf;xX%Kr|+NfRxao*U@+h&^@t=sS>QMrq$sa=Q$tD6z!5UP1@^Ek6E@bo#9K#(S?bLhiTy_6`C;Lw+}E
-%d}F)*@61A-QtE+?bshXChv}Pr1qqA&YV@Rw33l9h2cyN{`{?P9q`{dr-Mz&V2*5<8D6eFx1UH#ryx8B55m)Y*w1dBaDFcG_p|d=
-zdMgdU#0u=w6c+YM#e&%#m4A7d#+=h-|2i^z;aUZIX{nmb4IYXr8%!!FRLe9Y$A<@=B%YQ3-9~+ozB-<AbyTwIGtb7S)tk%KR=h^
-#gop36B7(83V$w+_r*FMX&onU2f#0x9YV0JMS)Kg!UPdbIuCH7m?w;@q7;+ugJf58XlhIfrV-pnHto{EWSUUo(?j!V>4&xxxMXB_
-w7P(`B6TESnn?;<4MLrn*rs_f^Fbz@RE>!>=Fs#y%jIEJ&_IvAN^JP^k`n6@@r|enDQ<@z3AY<)Hj7b(bLqmsCPc7#DUF2W7wC~|
-PHbNkY$_9lbXK07v)|>NlnP7=FVPm~Z+y>3r})$}Le;FNcL`8G)NV<!PJ}4^iXnu=csb17$y7>fO=s(&14~54iFx}7(Z>SOOU;~_
-efh<bUz6;vv}TOiqq!Gcu;HdASqk(zWV>oIMWyOol4MyDAGp}yW0$=y!$&V)Qk8$#n-O=7RGYmE>XAC={Z;oh8XBDBi9OccNH+S4
-uN!1y(Rxc**@wQ`q4sR$wJ_p~E(-jeUrehb#*bVy;dO?B%|7u?xp?BEpT3xd{y%k*TawxXPSzxE;fbN#Km1u=`*_>O;Cs$TE^4Z(
-a`DM`%EfmY%9mbbCA4XyD-Si9n=DD>1Kt>I_l``E3=mEtV^1+0Rzh$@JQD+R#T5&oUStEsJ)#ywvM!GLp2UlJ-SKzd@$S~)TN(f#
-xuJA?77_}`AsJ1bZGeWz<r#xn>@;YYvK~o4AgZH8l=4n)e*?E~3`>w>{^D7Hnso7!2YIqKrfWKQRLm@2v0FjYQGR5O#}-Ljm4V6H
-^P~Jwv+OoG5BeXwRiFFA=%af+?7@?;T^>0-7X{JWfx|a=Zep8({QJ$`N<es5)nD=-(Ejo(SfZGL<QpjL=)4sbr(KY$l`<7A1_tD(
-|6>@9^PM2AgxJhb%QfvHjX$I+CrD^j1?m5=WFKKhW39yP*&7aEm*_)D5@Dt#5m?tyf`^QXRtU>DnO=E1?2eZ+aps`pXhy^m4NlIG
-kd)-*9LSNHk@_Ho+~ah^H4AZU^Nv$5VM-TKfgea-chttsfsCUGAw?)rmoth&nl!3OqLf+P$>bsMIA~9goTAQm9Fr_^Q8;0QoqSNF
-ZzG(pWN+zWJ0v~3)V3ZgGE{ii(X$^fjR3P1JN=YzP0(M`qEy7l^S7>AGUwpIOg*{TTkR)r-FwV~JeMqbU6C+#3J0D#F$tKxrsO_)
-O^ITJt6d4w{_(gkVGF+Bm%uIF>`S19#(l{;{jQX*QL<J3zLX+LHY~wQqe>e$y?SX<X<J~6my${;rol_IN>lf)l&)18`}d_3AC-_(
-<GhsD$EA7klJ=sHmMCTA*7UeE)MRB&K3ph20y*e|V%>C3`Z1L_==b13^gWY6*CreA)B<+nj%>y@t1E8+g<Na;?8XfPy$>-luzLbF
-xz;4%#!R*WtSN3xy>85bH%4ZbX1q{1Oy<BFW3L-?<c$F#*<r`68{5p{#t7F%NLVIi*9g2Z_PQ}g-WcHJ2d-B)<`Zv#T#It_h4eOe
-E<4hV*=Nab80J()cj~Z5zfmGZUDxDfmm;>`7NLg+LF!#Z$iOWWC$Ba9Z5*8Imn^`^?ooy{Zd4+Q)d^VAvy6o#EuoE?G&8rdPRPDj
-@b*FBFeC$%>@a_q+f#p5_XmBlv}9@I9w~aeUCSqfmQm&iw1o-mZC}QOd(BWpAwGg*%~YY?(S;#1<HMZoH_pQ;ya;!^sEux-K#Br3
-O6N2^+yp6unYtpC$SZ|?%`IpfC2!-4BVXK*Rp&AYN(qw(BOT-s!mtg$>5Yos5MmsYXAmn1#41G7m*d|<^m7oMpN8o4Jt5i!{nImw
-f|7d21(acz0mKdY#}eD(AGO5rsTF*CGOe+%a>7xBAP7Rps@D?aTVm}J2;Ad&dyH?7`z^tm#|Zz}<9T1Z1Ct&ZWol7Ey_Ni)l!l9@
-9hq=m{sDpa1)5Jaz+;iOG0NM<<Ym|PL9dpn>joF4yP9(Jl=l=6oRt0MAlaeE_4>z@b<tbu=w=$xmm_WQG6Pow_n?u*vS^rZAb6OV
-$_oS~q~-w8>AtT3Fm+XoGRLaJ&wX|3D7kHylAzQR5f>lgqCbuW+ltDh=LnaMR>+J60i6vDlhP3?RVMkm#a;^TDbi*Y^L~RtMzoS3
-^qBkVTV9iRAt3(2^Cu`5fZXeDd3spjTymrrZY2G7{T>rIzr(zyTe5q4G*n?#x6>lzy)1t(*ZQeHI`1;R$^WQH(j{r^2A)dN<>_(Z
-Nq#3#U1^3YbU#FW>)MTA-B@)I;$MfK^b1aBE1i|ALx;Xq)n99qowfFoFiDcNLlTB$+!9XK$Td#{=SiwVt5>cubN|UsseC1#u=A8#
-ShaU@e<XW3yf2#E(fj0ninB6urRb@~-2Ol+U94_l>p{qq8JHF&0cLt*_GwW>RmpIswP-FVT5!A4R+&4HSwKzigtBHKu(Ze<PDZ$s
-%y36>xudeq4=y8rFCp}`WXQ92#93?LR!Y2wb(hS}6CwFlO0$n@_9TPnDvowdALrbYZEdVNFqHC;Qy#LEG;6sjV*QNTrNA<k;?T<s
-JQ1{{Etl*?Y6cYFX``ar-1gfCW!<Vppt=Z4VH7(SH}Jg?8(WK}fHYHV&UYGXap)aW&Q@H#xQyHd-_Z%bEshqxD4XbRSM0aX&#NHB
-Og$2j6Bv1pETZ$D74wbBOW&Or?+wvkpA~JpnGn_nMn+9>?4pNz8jDp<EtZ|FDNcQHiEN8q+4)#p3aV8xy4?t|>ObYOee)7|BzbdR
-VPeFwhtF)l7!(S$Sw?dde;b^eooKAW#g#g(9S+>U7(iPsce@2JyOuldd_jxDYPVY+(>@pEc#_<b<i;4X3{CiRoTNZX!bVvL6}4Qm
-!=^q{GWFTLoP)6FLJZVbM03p!6VD(X?Z`wO1BK};X&X+#FDZ`{<}B&(L<1`=bu8=BqG1GLPfzO3<q5wH(YUb~tyuFC<;0A&#A%`6
-1Guc2mBie06meKjXHLdMJa-i1wo410oa$d&X25rMQ2^Tdf1`I@kef>eicrA*pOu)@2M>QG#ZsI0is-ptV+B+stG9K?LFAAwbAi3F
-4LzlZV}ec(>DG8R3x0Ea6t!w>Bfky%dUmh20k6Ju6DDToomo%Bs~gdd?U7B0410BGMZ#CRz#+eX=5!29ax@CK%f+|<M?R}PHJ8;T
-F`wKj<(t^}FgBizjlW~#G<oI;`OGhkE9BFaf3eU0%yU<@j?~Rm$T#~(Ketm+b5p_o&2v)?Ev&X?*~z29k=cf<ICZiblR26*)xCIU
-cRmDa=;h!iCA;!8I&P@BsbEWgcpPV^$whU1eTBG3mWpccKd!z)#BcE=f97eZEd7)P|FKZBjK{io4E&yf0Y-R1j0om8F``}obp*1e
-H<T?yv$b$gQxx|!dwwO*?(<6TS);KaDyP>hM1&JvN7ni28%7r5l?-py9wu@TVVe+#3Z7ygL>M&brr?`*VGamKgdnT?w@0-Ml?@c;
-?pq%4a~`664^i_w2n2czLcUu}n0mkl*SnUHI!78~$(X`LqR1>4kf1Iy$^&WKh1ugE=m<<d$1Ha3Lo^rknxacxQxFs~9z=#(eTJ!I
-vXluUL!|c|lPO5OI#-tWJtGPdTHYwKxQta7T6t{k?_iA#^Jv&J<6sTG#v$Xd=-^u6Pag8w!4OTYw0tNc$r@umz+pzbc&FW_q=|y@
-Pl1XiHuG8?5xxva42-^IdD38W5lDSyIN;owt=)JC61P(X4z369_xni%I6y{6^dez91gu;p6c(R7Byhk(4LCr)JeAM6q~Eq^<Y+RV
-*Hff1PDH~IfECeN8w<bd7KdCqRID}gE`)!1RqT$HOP(f0Ff)=*I$Cz@iWB>-b>~Fy!t=kyW%Q4HeLI)6&G0FMa6DoXXj5;9$JT-2
-#5i>|<dLYGn&t`Q*oF0q8mp|-!AK+<;E-g1X6}}gEl4axK)}2TEY2@x#h+RjsrtFce!z>FuC?9JS|u;OAZ!NZ!Yn2P@%d+qGP@!Y
-a@dyl73@Uko(ABse(QnObD#sE<kOT?=a)d}V=!(|U#STTA{CVpH`f^!<uls!&LrJS&I=vqthb2~fnm8SN06@Zc_>SjZ2dJA5`#j;
-Fe(D1*6gNBeM6gd;KuWx89s^1Xi~){o|L?AWRKJLzC~*s=B$UaQV*ZY`Cy9Zi7GoLjhrE~<F-rpeD1yjJ#HV}$`s?{*7(ES;;zk@
-_7={5@&F`%>Jd)N`ixqbfzc^~Op{$AcK(M162Wt2!aXOJI33^h##C?)7t04W@2iv2K)prKnnWW9*+<PZe)x!cqvBgLb)3{*zu{B&
-en<}+N`7yGpfO&X7j6p7*+3Vpk}m0RB^v5V$;XB^Sai$ze(4KC%t`VdzZlsEtyL%sr%+-5GA??eVOc-WI*w_zCmKJJr~qA)P7G~w
-#ax(l0$FMOE`^rz{Psm<nSzt>97s~9*t&x+GkS@QNR2hY)_u(m<?GK%8l*QI){E%F%KwKS`+qnDK}=rK9U;FXcsIG$!rxknqmcE-
-B9Sv;$r0T(>~cNzX<>x(bOpt)El#X3Y#u&xImoMnM1h8oOYx_BYeF)I2#t`*EpI4n<E^2jFVfH&4ONHM9%Hf{gZ{q-xZP6|Su}fe
-_s}p9Lv_A?6r&*27zJyIQE(PDKoO6MoBhXPCbiL#npgr&l!Fo-=}~Bd-o<y+H#HKxKXX=7G!%UpjWV%mXTHRBqFMWNWubXT`bW}V
-A_q6EA*De+xsp=nbo{ft-(v>RNvR!ChHlcACqd6L_3S9yl&x6^1v1R{@Q%T@Iw7#acVvi?o8*OR!%<TTHRR{%Z!7uveHh6{qgPV}
-34dH(IsVA^%vfVN!hnnobC>`k8``+GIRxt?AE33c;r@NMHT!Zu%HJS*+KDC|(1A10)YPx27%jf>%WO+B-xybKVPZZY1yCut!+8$w
-<j$z+il06yt*VG{NVZZ}T;<=(yWR@PRGml$^k5e3w(LKE&r|*hMaL*9f3_AwG-z_ofEau)i##?e!%u*?<cE!Jb`3{>yqGVN#mz9I
-V2h=xl&l5}C8f`W@=b9QVqk1+>ydf-elr`#qg&5zXw@mimK(1B1nBHKgUh{zCF4DlRAz}?hmx)bmI2n^lM-VvOHD^pBqRZX!X6lO
-5iw6yy(x`X(V<gx%Ldx?(W>E{)V|opfLfsOf=+8gPk_BKNS$jxaM4_25xpx0LJUzRh1OKE#S~S^{1|OqtB*>{gDxHqN*@!DX9zmH
-PC181WZHpbRq+vMe$Z22xQJp)OjxXVt=1qAYww`q-UjLl{j`7u9hL3Vwl%|=XihLf=!W+jPQ}&{pvtyr)fS=JJeIfTfpgz&n>$eO
-hAA;@H|qp7Z2quJ@jZtHmQrL|pfL|7RUH()T>|>v!^Tl#B<ncIxfBi9W6&i<>c-kBnRiSBt!(Cm4&;8T$FX;p(D$egHhN=_Rkm%+
-kh#Ft8d^JxmR)1L#q&vQBc{z=HEtwxMdyM5OFHcAbcjf#6ewzM;<`mS_=EPU$DwB0X`r7P_TLidpZ3tdd=&cQlhCiQT2v#81E1D<
-RFD>GtRvz$T;oA}pKGw>Z>pNgno%bxd)*s=#_ZXQc(5392C{RoWq^alm9xlobk=&xo$DE&uBW`dc8|S-w@AXll<W4`JA2|?cF$@a
-wA(6!PJ~qR=<$r(Se@i<pV?bvl%?3=6r<(gBR{k|l2@6SrVV>_?>lk%R{O@wzOnn^sjYC7W$U2yn3&O;0q2s#@fI0yy6^edWW8wz
-xmR?0&?c!!WtT6u?WglG^f2JShBF;0MG32#FGzFf$Gj?ojbqs-v({X^JZnvt5kn);*>)sx_w&}cj0oGa)VxK6r8oBfE3j=ywwH|h
-p6{d4cIi%P4N4w@J(3Q~c#Ni?vP{)0a=T%3YctclQ9_wZ#9KDiMfq=I!M6W`#ow5hykV1H3{57QH*A$&9KP9bj=i!mW_n@wUz2&}
-pzZ{J@fX{x*BjVduEvds+xC`VU$ttse;a{kv7Y(w@qbNrnFG6`ijBD$t<v-V>?6@SXRWmlO+g=8EV%SLboA?e7MV+%VGD6ZqvNC7
-8v_Z2ebyK}Yp#05K)J+%c&@a|27~a_M_awGlI)9aT)cTJqNU3;aL-4?^xNR3{z3sQ3?P~5#ZaUrdikT<U;W`9mrO60Ph@(zQl=L-
-ueOw|52hls#=hVpZ(Bv$fbC}E1453-&r<?1J@XEs5gA|z8n6*D%Y=<XI&G797fkx`*+oj+ciCXxDjUps1QRm7E~S9K&QK$YD7cOy
-`jn^kFZa6)ES~XY`S|VfWd`=A*8IDDxz{J6KCyoM_LF^H9)DR4dclA-FSl7?WTkX)Pa+zCyx=&Nh(RLk8AXbYTysrxvmI~O?bvPW
-c-;utb@&#?VR!6s?0J+tP61t@^`t|+^7QIkK_NfndQuc*w)Z^Xxbm2H#|6iLV~=OHHry-1aBM8!I2Q}Q%YeBaweQ8F)Er9|87Oxz
-O?d<5ZjB3_skxTOLN>&`9B({!F`_YLcgzWs*h|J8tzoVdBWjM^IT1{bTeF#eNZByf@EH_iL8QcBB8jm~9k>MdYl$KhJP1&-;JkU2
-NxUMM)sh87n%xMo3E!kxTLM}Soia9QRur15tIk*3zL|rUk|3O8AbSOhMwi)*^;eDorHn3r8Rcj{GcPPHLNi~sX7Ocm`Ezt1r#ZS0
-zDEa~yCk0_#?PX?Ro^>>()aFaUZxX$u32Z^DxuKDnP=+Id(=%CZqB_Y+pLzH?jBNtc$Xxw9uaz6r7Qk<4f$OSh(`~E=qC1V#_Dm-
-s~ek#JMcIM40AR2Ty7)tquNSj2&R!<LJZE{XS>=^!o9(SrJhIH*zJZfidM9@lU*S~L1Zpv#NFnyo9H0gQ9p&{ALtO183lzRHd=hG
-17qeeZ!*Mro=@GgKvlHy=$B5J5KVB7s+Yuw3Fp~oNM0d{rR{`wr|$8;P&3e65zTII9Vud7VCoVfy{#8LFM=*615c8Q2C}=`)_J3N
->jNJx`5ROD(zJVME<f#WWCq&e4Qu8s7Up-FZe3iVTOaL?cY+P+_~Yt7T8`?ax$blg;E2qR-QM!2n!D?$XX_94MgOS3)YEbgut~9M
-&0KR(D19Wad9@3j9e1I$Er8}X@3!k1)bxFS6F0)H%Zb*~*fW;FW0S2V@oJQH<K%haH`qQHupKwjEQh?2iJ;CcV^;jdR{zhR{ywgs
-&0;fpjFQ$Nz%u}c#`^h-Jvcv+>+_=ldVhpA?y}e*cVskkRZA>t>B{@Z2k3qbUEM(WqYR$#KhMR037Ksy$lT#%b-@6~dfPpBT1%!I
-o3{|fq;1sv)BlycH}b9AUQ^ziuKsgp+2<T)oeA%kGe6;B=h1s!RSM5n_kyaX__CIHRV5G3k^7=-KHT(~k=;q*(W+P5U@9aUV=lpK
-r<-7EW=oGY0wZvIfJ|bW(nuAzVfhcpo!s%_0m7P&YL~+oy-?Nuo#vxzj<*dBWvkT%^(WUTsL=!8Wd)0C=wHtgp88$hoa1X)4jt%N
-!{9}^7)lTBTl0|{rqr00B+ukRRs1&HNR@X#R=?wq-XJS_S@@w#3=vHcgT{0!`9R1ml4A=^JV{VL9cJ(ZP2gXE#`1K}PTu#$E-&{U
-{zO*4nZ#mwc&b^?UszPUh^AQ5aX(S~?7xze=cp_OGEhzOZWUQ2W{s>9nZeK;&8enGqWcX3zwzcwA3Y}7J-Wfh>=E!hf2iEzXLp2F
-d^|qMw_+1gzbnV_1;_144l%QrVqreZFmi|E5}iF*aEW>rIDD<URf+kou>K{+KjXkF`hQm)x3b5NRcHX}<-y2wM2-)D+is>CD#fvY
-<qZ61*_lnc5h)N~?4Hr;u)qen4Fb%_KEx3wv1pUKm@2LZUj#yI0sX~jRXbOxr`)4Ha<3Zoi9PYC`X9Z=E%;a<^58ba3}MZMI`(Dh
-_Cla@l~tTQ6sq$Wm0{^o1|@%}6V#Pxu2YMgAAK%>&y5q^ic2WDS+g7~N9H~~=S~5>9=dPwC_EZz<+1Hx3yr)A7)tum^pxRs77zA}
-I!oT4^Bs3^7^FBti8@MGrOVAV&h(1>>K%0*E0)&J)d#sWI48SSW^~rDMk)(#MHTxl&bcwpunOrycDdQsH&cni^QPFV*}mFwUtR0P
-jEnmxE~tN6K|a8DCfny0u&5m*7FE>bGwdj(cc=couG3VES5GZezO8wJy3ak9;qv(pWlU3H`TdxcLSiX!q+^THo~tZ;q_X^y%Hl^V
-n?F`rlSjxQF}m*qcS#R{(|M#{z=5WRd;aL)Z;&x#(k2>VV0t@JS0AV;!t_TNZ1<y^Y8aC}Vd_=ACR~A~%Q1T7=0-Fb2s4kqXkcyP
-iX-0YvLM~iz!fXXyQg}GQNp!vE-}@81&h7MBOW{}_(s6-s`-W<4X03yD1g;N_T(xQQ38O1H&-a}ZB285h(4t>CTX1^J|8Q(1DZII
-z9k)bi>How(MaCWZbf#^%#+DL-ZWBpEqCG0kxq6=LmH<xi(MA2+ju;<kZk!D;Aa*hu$-97%%+O0*P#X>iwz-Np}FQIdixr7R}2mG
-${O|5f6pYYdG6_-m83-*o<Q}q>;jlRd-!OMobDs<8avyIon64rG6?!vG9&284sTzY%xLz^MK$blDyue>NNQybm0M#8hhOvF_>R9z
-W+dV8<e{ZJH;yOAY47$<?s;@ZVMJ}MT_fi7h$0@<S|ZP3pV;UU0v3}NyjaSS3;zC`zwy&G?miv%$&SjbJ)P`meVptlm$3;|;+#G;
-$V(wTWgpsPKpNWZUQ-qdz9FIh1RzW;eoZAMMNNP-cmk$2YM$on8_#@H5+9wUZe{=;;Kl6O9g}l#uv3j?I8R2h9acg}X3Q=1g$5jK
-?aHQ1<URrcbSfFE%T*$WT^_GBv^78VxBslz(DnSyvmc*NdQ^n}9!s!IdeoPw5OsmM$uIjjmc*lEPCL=a5(rb?CdpgBy1#n#5Ij)L
-FiaW}H{5Sq^~kMYu?S-uJRJgDF|l6ExE?!hI@;c9e8%>m`H6OL&4i1P{l>8GUGKV@yOoi;&2<zyu(AA>{kQb^x88p<TMg8iVqOr2
-8EGPI>$|Z$c-EHVwqGewrCDk#A_@D@BX8fVP25H;GfdtTJ*wR<fPRhE;!K6-v_jTUj`gCE&s;&v=;UTygjF}xKTdkIJel<9_=eKN
-qqCr6eWd`11ga(Ubw4zL$qFbrHgF80)jUXYRAhBlwKD_{&d`YC>6}Kq@m<%YI!TygkX&n>xmkp%m!(lwzQ?3>FcOzUt`*k~WeDWC
-{u1P69ZA@IH2vrbBFDq4=VsTCBOp-a2?~=3E(@yGsEonLVu}yWlKf2ClkPoSpHstkPBWJrNLNfS8cK!&iTGUXCk`nJ5>vzT^}Huy
-EwJM^&hE%>%H@nt-7AD1>vOuAM7H2<Z0JxiX#4L*)_2b#PF3=mKn89<-G2NY$wd%~s?YxJIo7G=1=}&$iAeXkk4_4j`o>w@+36PL
-yox@;b2T#1?8fPAfK7`8iYMJu&_=rDYhQ|84H{oUb<{)@&gm<vyk~R#tb56QAeTqqID5RWX$rr_>K<1L&(#kB&)oLcBQEu=XnpL9
-JYaDNOv!O{5X9CTM-5JD6ZLrB9?$SBQ1$`$^%N)mvJ#Lw>39LBlh)F#CDcQNFW$nw_RwCEJ+ap7^7I`pcU3*}AvHs-@<#T)wz}G*
-2B!Lb_v3zW_BoE$8ep}}aTJt|xDLIT#``9M6PE|~t0x|bXH0t|LKvIqqWedRwCScAGj*vEk3aFqcluECNENu>*65;?=Eo*uc>BmM
-htaW7fqa&hz;8SywEx77GR~<E|0iyIhp&8}8%=JagYe|B;z{K@EfIbtXfL~^^71+CYFp6e1RmZD0;mel3(17{;`DArJqT%)e6uBq
-LTiaq0vdQ;)p|KMIO-*rCtYT0L{3tgWU5V$LUc5ow#$Y47)0qo^1q1^QIlBMj;Q`>H}-`cbX#K;ye&SGB}dWhG<+gAcie^2U0k#x
-t)fIM5F>#^@6_ZU>d}@FJ?xlNaiSh8<(Wr+lWqO<qr#uxP!WIJnbqEH@0{#OtLg{37;65Y@cOGDvs&a2k_gdB*Wcb^Cb2yO#1~|~
-0N$OsxlEMh4Lyl<V-!8_&&GBfccISd*Gw)MntIzs-K;Co-fN)bK8luCGaxU;?FnQH7NmIbRVwa9A;l(|o^&%|AxcMjDz>b#F|F&X
-up>6yj06)dT6!GuyrF!YQ5zIzd?1ZWC{1cil58M}JxOYNqBM0$6rsYDZ6qIpt|kTXNE(?0jI+q(4PW+DXp%hiVv+ix&Hr<8Mm>Dq
-cKj22<U3Ojzo1+NLv=h9-!&zCp)~!<ZG=zGQyg64b>~6tvPY)!;7?bsu|BzS<KP;$JKtfmwvEm;A6MId;K5GYe;eg!Xyw5+TEj56
-+ggnFQrZCFXcA^K^#5S$hPg9y-IE#rn=in@?3;{AyW5t?(biwaCT6JA*uHL}L8bxc39D+wO9{*U&OS&BPm0$&uwN?`8-UysW6j{D
-L9TwZ2<%~uxbUT^cWnrlqr?aYCp_+4z~I3TJC`tg<fWzL>p9;_1M7@sRRRSpsLt(mq?wUI10=(NN`ez-<%*0^CsV)7nYknXc%X{m
-M0tVDRzRaOhYO}6ciWU;IPY!E+njK?XAb}5)4}P{bj`hH;sIUf^qMZZhdC%7od84N-A)cJKo^}<n6jh2BX@Bi?l=+2N+;Dx<C_Vj
-cjRXd1mY7%@QPT)x6*edD*Yv*p0^2xOS1L33Y1+@;HeD?P2}pRDttjFAe1GZH^B3)fecp?ALeE-A5{CjkZ+KV!71y07LLCYC43Ox
-I0=hfIZkouxTj;d6KdJNkf{7Btl%ipk+Es;qBm*n<rA1?8sdE@0%V%4bfwct5~#7?jgCtJh1a@fSf{?wltp^iaE&wNA?G5d@M00u
-O)G|pROsDTan00<a6TgHnZA#xr*B13(JkS3@|80g$q#Z*L;CF=`j4j<L;w0I=#M{5=wDw3{qyHRzYI}4$Ezz4pN0NzF9%O0jX-SW
-;w2#KCw{28dalm)l#&#l6j<erOX8lrcxP@o<v?mW(nJ+ztD~s7Y_q+R9t<RHqYIfwf3$P)_KfA=+JPN&E=hM8rBAeVAl8NdL#Z`z
-d$+|Fnzjz5tt$!9K#JXEb|YtP6@g3PSSK}F;%4$dFgQ|p-?h1T-pbhUkwu8`)%w`vio$A1*apX30m4qxzj2noZ7m1Rj0qZhypj@A
-B%BAL--(NNM!Adg_ElgSiV@$~H&#(&tL~oqBefy#$tXw?v1naQPLbaCRcb_Wn-HUnzGN3Nmd`G2j-H?t2cg;|6=wak=j2~>x0TAY
-{zQM*?>4!5E`=;EVVs!30d#*CP7@9BCR$oeG|NJ0t;l@~c%~r1Mh?D=t$SAC&ZV{<`(_b&&Yd%zrZ3)GDc6q9ANtnh>bTYQbV(_#
-Ms1^mWd5r>cj6$HeGt;}T;sr$gD~^pC{gkXX8A1oMj}eS<(33eW>9rGO2X0TG^y+ygl!uwXmmmDjf-_<T2~aR4{n<0#vZvS`$Man
-b#caYuFaK4f!l&s{qI!LJ8F}4jq#Z(*;DVF5DoqC`fV(N2KD=v(o`V8YEseBQn?#sv^R3Q3f#kjo9{_XGE$tomY7SN434tRN5>5d
-*D!ddP8Z&V^A)EOo19qyXeYg`u5(91fpJ+~jtZb^T(wn)cLPnQX9Ny|F*UT*6AVhR3$8h6*0+7gJR#9S^DN5h!;;mfHRDy7&{<`x
-kHau)T=2PDjT9Q#kub9c_9Wu03#2d6sp23q6|P}v{jF!0Uqq)^oo-k(?WsO7y40g{SJxzZVs+znm#1}ZYa~&ZXv)?7NoQvycd2-;
-2rflLNOuNbk`fs%y@14Z`-BG2E2C&54I{vck1j<`KZ$ro&1<D(ow9ZBfw|~Bi_|Z+*}rmGHC^i{J62nXwOu=X(ao0CxKvqUl_6ef
-y&qe`eiWgfBq7aW1OSr}T_l+CA33Zr7O^5<nK|vNq>@gb-xiXgNy$@^nZ-I6lbC{uPP6uDA4#z#L5mlYQO<<9Wp@u$WmlQuRL<Bi
-3biP^?!mSDLwi2+m-e&dL!K(8oaHp=CQ9Wz{Pvzpx}LZ4AGvJO^>p9yBrpz*(ye!!f=BiPXBGz84Gq@%{OJ40{`vUm`QhyO_A~R@
-XI|W_Rsr?dr=dyTv-jABm<%Gnv(oZH|LfmS=~4SAru<n=^RxFNb<fMz8?*J&Y`r(9xcBaCy*^uS(B~^Vukb~cy|i_uvXb`aifMl|
-h0nOO?Of@9{L*uOoWfmtpi89(np`!$x9yFMrSr~gSBfkd;mx3&;4<G0^4dq@b-H?u%3|M#nJMgGhM2lxmmcWt)oVn-di4?qLZu5j
-Sh^s1KfhvNEQ=igRe*Vw^{b+oBql-VJY`Tgyhd!Q140PC8j@2oUF(zKOnDP7CXO^_4el54q{DzS<8zTK$U!VM%yw$bY92toQ+^pq
-Xp)$tx5=&CBZ4;Z8A`|E@sNr%^#JDm0nE@1I1O{rORb3UkBRz^O7>vMW1dL%@cnOL79xqM1Zm>~WGPq0yHVkaKDhIv30f$!<8X8o
-f!s-70>>9;;yi<LO|br=TV7X3spJabrM|e%Qr>lKyH+Y?y!A1I^m9pWw@)n;1yz@XDmS)v&*#}?N`!;4m^HCh+l5BN9QxWBG_Ay9
-3tFzD!&wqVbM|{TwBaJK>5ZuW9u~)Q{eCXec@3FM@?@;d?)^z27?4CkDTiFF>D%WQxJVtHMI#Yepa}OC<JJ``(pG4-aw!nf?g=^W
-ofoUZ;K4nop126l{?c5iHm|yO3)iLvP1~xuYgf9U{;+del{E!X!AVyIdKM3oBYT0J>sli)>`00Su`c9R<`NTN<VDlds-1qpMUy3C
-+MAzNgQJ0F$|TzJf}sD>`7CoISUnSPie+iJHl!|!%qwx}!deB?Sw=a^!EAa_I3KYHvxnrIigSct%`SI5x#aPQtMK@}-{e)B%IIx@
-1TM5fxw7|&R0CNIQGV;{wz~PWUEeeG5c#)zcWL#w5uaEM!zUI^+`GYwgZmz<p~VPe>*s51HlYsQ{uZq+x$<Le#pmu(JQvAzEL=2)
-_om(b-ZrU@zTnX!g7p*xF^|MtwvooqzxDj@uqAXo_4|<Efx#_D-@$&o<4{u@T`FGFrH1bbI&&xi$iBeeP}3G&zW(YUYW(d1!ADjJ
-RG%rGIW+d4e&YuzbqsnC7~o*R{$ZLIy4#yl3A(VgNm&#Qg3_x7O5F+mi(gP{4jpgZ*B103BqCTy*%vvYQ0^@`D)qEZqZONi^~?*e
-FFq2ByS=C40}rHf;_gOlf252jQ4qy6G9z1%IJyv7K_o??l~jww15|X%nYc+=^l9k*vVWXWq#!a|31gX0?htEHTze@q*$tZCMfBdN
-MB<H`VtJn(WmL<uzP)u|Dp3&6E0z2QFouEHgkrsev<AYNo#tVdq69npPxKat`_|FC?V@jexc^onW=~6m?Au#+!<!xXn2M$=v^<fU
-g-E+EYjPUkYI!ZBx2787D$x<^IZK??=>~-<m_Oy5l_)pv`^o75d>1WHs1^60N)63hEMRgm*w_cn__KEQorGlM8HQ&N7dOii@r-sV
->>oM806UZjC!Wr&S!fqNwJ7hqu%%}#uDD))(a^y|1D9%7;h@?2d)j@7^3UOmvhhuNqe_x;IKKx;I-HZF^CwBt_)?N|@Y+h%z9l4Y
-!P-V^RzuZlb%Fg+=LSZ8`=VTKO?`ApD7~y(!ok7>S_2L+%j`33{X2Jp@WT3Y+L3l-?p<}Gyf{BtVW?@3kTEwP4H~17il3vW%20!F
-jMelG#87}gGnVTwWdOGL=%gBrYAS|KtdZ6@LzP!7HGE$QUB;1C@h?%lCe#p#xm?Ga<19)ji&QZ&|D1`b-k1mc;f?t*y&6Qty!>#M
-#^Tw-=hys_gS#|K&zQv~>5z(;XOt^e6p!>51$`cU^8}c6KjLvLN101YKA51(%Mw=TI5$VKoLtzZN2TVrXB_L2PRYdJ$b|Jq5m|~=
-_}p%6$u;PVcoq{Qmt|Q7*m$lCJWPGQQ~oM3!Yl(E*Ed4K!dbj##7CI-+vtKwVcpO~5bvvEk`(p0i|#f%I~r?HjpXv_$^&r5k!|V9
-F#PfL@#sT<xD4CgG%%nqjKMoe2y(CHv3HruV#t}Wi+732SPT^-U@f%DWQ=Cm>o9tAoEX~qWaBYz_pkV9mpTmhRz){6N#{+UA{eQ4
-Tg6aS#SPKlqG5T>6p+thKBB?5ajStw2$M`dyTOeYJtZ2%Q#3e8+L?pf9WZU{!0bW{+D8+FNj^h^8weDIv}f2}eQ57XZn6ShS?Mvm
-p|VlQT^t;KXcjcph@KQcVnSADpT-hlV;|SA+79epx_6OQ&g1_@55A~x*tGT~&;Z+#Xh7O4U@~crekd&sjdUq{!r{N<0(*lYxF`vD
-rRkVFvfw>m8o7&eg(+(H%J@()xXEQjWknS18C+VCy%C&wWB_o*KSiAIvU(H4Ls-C8Naq<0r9((73*%on)v>IrzFJ>TyD^-dbn2R*
-7du7s;C4^3i8`3vS#@Zi2$c#es<ycM<kEhtAt{EE-08$ctlXq?vGeRcS@b%S9M^w<YbhiOqJH>PacvVny=6|KZ8JVrr;y~!d2sO`
-4~mW5m3Y}<e^_6BNc)4V?UoV{UPx9rquZG~$>wP-%ADQd<;^&2eH^@RyG~c+#&H>xr1xJ_Wsl*DNEG#SsQK^tPs{z+k0(ow31z5u
-qjWx0>H8nfhN`4gI2)jR4l^ydq!JP7`y3vDOM#hg4>-PzYr?4m5>6eOgj0qMez8k9^+0O)>BwHtygY!C?h-9#eo@1jSM8H0ph85t
-%S*&3L)J<#K}v>fQH)|{#H8DG=<+Zfx9z_zhS4_al_WpBXMugAe@Drvf|5}MWV!<4H!s8e>1Nv&kXmSQJI9R?n@d)!f8(Lgt)in+
-W~~T9ha@Hzly+f+I(WpbPaV9nf6EODl^rg;GUmNO$_^e(rERvCh<M8{SOZsl1P7zyOq*e~<4y!!XW!#9=RXfMu~m?Hw;J%m3d+x&
-+F+C;BB7S{Ef#g&qU#!M!4xL7bNd8X2NRcE+S+}AU^MO%V&UCmeA&C7@wYnc{5$uZ4cm7DO+GrAP5%Z8um0fIzy9_A4^w1HjQ
-"""
-
-_FONTS = None
-_SAT = {}
-_SCALED = {}
+PIX = bytearray(W * H * 3)
 OVERFLOWS = []
 
+# ---------------------------------------------------------------- palette
+NAVY = (13, 38, 68)
+NAVY2 = (9, 29, 52)
+GOLD = (232, 200, 90)
+CREAM = (246, 241, 228)
+PAPER = (255, 255, 255)
+INK = (24, 24, 24)
+GREY = (112, 112, 106)
+LGREY = (206, 201, 188)
+RED = (192, 57, 43)
+GREEN = (30, 125, 50)
+BLUE = (26, 95, 180)
+AMBER = (176, 124, 20)
+SKY = (140, 192, 222)
+SKY2 = (178, 214, 235)
+SEA = (46, 110, 170)
+SEA2 = (28, 84, 138)
+SAND = (238, 222, 180)
+GRASS = (110, 170, 90)
+DARK = (32, 32, 32)
+WHITE = (255, 255, 255)
+ORANGE = (230, 126, 34)
+YELLOW = (244, 208, 63)
+BROWN = (139, 90, 43)
+PURPLE = (123, 45, 139)
+TEAL = (14, 124, 134)
 
-def _fonts():
-    global _FONTS
-    if _FONTS is None:
-        raw = base64.b85decode("".join(FONT_BLOB.split()))
-        _FONTS = json.loads(zlib.decompress(raw))
-    return _FONTS
+# region colours (also used for list place labels)
+REG = {
+    'NA': (43, 94, 167),
+    'SA': (139, 90, 43),
+    'EU': (123, 45, 139),
+    'ME': (176, 58, 46),
+    'AF': (214, 137, 16),
+    'AS': (30, 125, 50),
+    'OC': (14, 124, 134),
+    'GL': (107, 114, 128),
+}
+
+# ------------------------------------------------------------- raster core
+def hspan(x, y, w, c):
+    """One horizontal run of colour c."""
+    if y < 0 or y >= H or w <= 0:
+        return
+    x0 = x if x > 0 else 0
+    x1 = x + w
+    if x1 > W:
+        x1 = W
+    if x1 <= x0:
+        return
+    r, g, b = c
+    PIX[y * W * 3 + x0 * 3: y * W * 3 + x1 * 3] = bytes((r, g, b)) * (x1 - x0)
 
 
-def _glyph_sat(font, ch):
-    """(advance, x0, y0, w, h, summed-area table) for one glyph at 64px."""
+def rect(x, y, w, h, c):
+    x = int(round(x)); y = int(round(y))
+    w = int(round(w)); h = int(round(h))
+    x0 = x if x > 0 else 0
+    y0 = y if y > 0 else 0
+    x1 = x + w
+    y1 = y + h
+    if x1 > W:
+        x1 = W
+    if y1 > H:
+        y1 = H
+    if x1 <= x0 or y1 <= y0:
+        return
+    r, g, b = c
+    row = bytes((r, g, b)) * (x1 - x0)
+    span = (x1 - x0) * 3
+    base = y0 * W * 3 + x0 * 3
+    for _ in range(y0, y1):
+        PIX[base:base + span] = row
+        base += W * 3
+
+
+def rect_outline(x, y, w, h, c, t=1):
+    rect(x, y, w, t, c)
+    rect(x, y + h - t, w, t, c)
+    rect(x, y, t, h, c)
+    rect(x + w - t, y, t, h, c)
+
+
+def circle(cx, cy, r, c):
+    cx = int(round(cx)); cy = int(round(cy)); r = int(round(r))
+    if r <= 0:
+        return
+    for dy in range(-r, r + 1):
+        dx = int(math.sqrt(r * r - dy * dy))
+        hspan(cx - dx, cy + dy, 2 * dx + 1, c)
+
+
+def ellipse(cx, cy, rx, ry, c):
+    cx = int(round(cx)); cy = int(round(cy))
+    rx = int(round(rx)); ry = int(round(ry))
+    if rx <= 0 or ry <= 0:
+        return
+    for dy in range(-ry, ry + 1):
+        t = 1.0 - (dy * dy) / float(ry * ry)
+        dx = int(rx * math.sqrt(t)) if t > 0 else 0
+        hspan(cx - dx, cy + dy, 2 * dx + 1, c)
+
+
+def line(x0, y0, x1, y1, c, w=1):
+    """Bresenham line, thickened by stamping circles."""
+    x0 = int(round(x0)); y0 = int(round(y0))
+    x1 = int(round(x1)); y1 = int(round(y1))
+    r = max(1, int(w) // 2)
+    dx = abs(x1 - x0)
+    dy = -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    while True:
+        circle(x0, y0, r, c)
+        if x0 == x1 and y0 == y1:
+            break
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def poly(pts, c):
+    """Scanline-filled polygon, pts = [(x, y), ...]."""
+    if len(pts) < 3:
+        return
+    ys = [p[1] for p in pts]
+    y0 = max(0, int(math.ceil(min(ys))))
+    y1 = min(H - 1, int(math.floor(max(ys))))
+    n = len(pts)
+    for y in range(y0, y1 + 1):
+        xs = []
+        for i in range(n):
+            ax, ay = pts[i]
+            bx, by = pts[(i + 1) % n]
+            if (ay <= y < by) or (by <= y < ay):
+                t = (y - ay) / float(by - ay)
+                xs.append(ax + t * (bx - ax))
+        xs.sort()
+        for i in range(0, len(xs) - 1, 2):
+            xa = int(math.ceil(xs[i]))
+            xb = int(math.floor(xs[i + 1]))
+            if xb >= xa:
+                hspan(xa, y, xb - xa + 1, c)
+
+
+def tri(x0, y0, x1, y1, x2, y2, c):
+    poly([(x0, y0), (x1, y1), (x2, y2)], c)
+
+
+def rrect(x, y, w, h, r, c):
+    r = int(min(r, w // 2, h // 2))
+    rect(x + r, y, w - 2 * r, h, c)
+    rect(x, y + r, w, h - 2 * r, c)
+    for cx, cy in ((x + r, y + r), (x + w - r - 1, y + r),
+                   (x + r, y + h - r - 1), (x + w - r - 1, y + h - r - 1)):
+        circle(cx, cy, r, c)
+
+
+def person(x, y, s, shirt, pants, skin=(232, 190, 150)):
+    """A small figure with a real body: head, torso, arms, legs.
+    (x, y) is the feet position, s the height in px."""
+    s = float(s)
+    # legs
+    line(x - 1, y, x - 2, y - s * 0.42, pants, 2)
+    line(x + 1, y, x + 2, y - s * 0.42, pants, 2)
+    # torso
+    rect(int(x - 2.5), int(y - s * 0.78), 5, int(s * 0.38), shirt)
+    # arms
+    line(x - 2, y - s * 0.70, x - 5, y - s * 0.48, shirt, 2)
+    line(x + 2, y - s * 0.70, x + 5, y - s * 0.48, shirt, 2)
+    # head
+    circle(x, int(y - s * 0.87), max(2, int(s * 0.11)), skin)
+
+
+def pill(x, y, w, h, c):
+    rrect(x, y, w, h, h // 2, c)
+
+
+def write_png(path, w, h):
+    raw = b''.join(b'\x00' + bytes(PIX[yy * w * 3:(yy + 1) * w * 3])
+                   for yy in range(h))
+
+    def chunk(tag, data):
+        out = struct.pack('>I', len(data)) + tag + data
+        return out + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+
+    png = b'\x89PNG\r\n\x1a\n'
+    png += chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+    png += chunk(b'IDAT', zlib.compress(raw, 6))
+    png += chunk(b'IEND', b'')
+    with open(path, 'wb') as f:
+        f.write(png)
+    return len(png)
+
+# ------------------------------------------------------------- font + text
+# Glyph bitmaps are extracted at 56 px from the system DejaVu fonts,
+# packed as bits, zlib-compressed and base85-encoded into FONT_BLOB
+# (generated by /tmp/mkfont6.py, used glyphs only). Rendering scales
+# them down by area-averaging, with a gamma lift so small text stays
+# dark and sharp instead of going grey.
+FONT_BLOB = """
+c-rK>33uvBvL^ahii1rXD0ZjB+yWah&+}mDZe|2#HUexU&~NXENP+R*`&6A<)wkDM_tmP!I^H%?W@HRsjH&;jPIhlfZ}`Xm_?!O6-{A9qvcLb0|6d6H@c#X8fBf;k;lqNz5rn`0%_IK(
+Z!Qn~hv@m?4Zv^Cxy)gio4YQ9ZQEj`7KLgwWVw8vo-K8E_AJGY-ls^qr^}Iq<#RGxhol_C{{{D*d{L2u&64)fAG)UX0=?&d{Xs7Z!rQ&q7X^O^e)yHXKY51dg57lxS97bTi;sHvoWCq8
+-k5JX>e(VT>p55LZ{<?VaMHu9_$+*chvBo}!{hrAgbn<`SfJ-|83Wr+D6C4M$#mNoGN1N#WK0N#`$j{nDdob%@OrDeE@Q6Y7?vCj$?~EWiNrIN^0}zSn57<C74e<wxwzX@;oqX&+^TJ}
+!rCsib8)~DTIg7?dcEa#lAfYO9j7Kf<+-Ol#v5#B>+WeSk?4F}fwfc`zdmJ^fPV}6>6O!g-&mYe_6OPPEha|%DV3MN2V<V`8$AUcs`hgE^8Co$jRzO(NZw7R$;Lsm^&L!{#~rX4qR#`;
+#|>oh5`BO$?!b?rpXg(q`k8pS)L69Nt+J*4qbTOHR)4_go@*WB6#mdv<`d5;=QBIYsf0`4e;EE=NPU}2yZupI6biv)PI-*>^s{&QpdT)gsUEHD;T!gSLD#E60siZye$Hiwj&m*_YnhJ{
+cTCrtt7+e8T~57IU{G=y3Uezlrb)0Wo2*&0<3|>~B#Uer(UM}pAAbnCt8b5kiWK;?IW?njmi_S=eHTv6TZE6iA3ls4WA1a6v1GXTwLzl9BT~YPoZ>bq;dTEIiBr^pk9i!nT@r}9o-&_v
+mS-`$vI!NWt<Km$7%}E7*LBs^eThUDtC6mXvL+M<m$le_cKC&&ly)(9J2q9yo;uS7Zz%?c^(N?Q$9M3`9VZ*D3J+~@d1^J8`&E1w6|LIpStnIEC(m@=vwa@-;-Y`L0QYQ|oL(b0O3TPt
+TExbRd|n1%b1^35!X@BeCUm?}W0z#^O0C^H`OC~AHda&MvZurB<522k`{Rup{;sgq1<%RG-t}4lIUWuzbdE4#fA|oWpCz~C%ehrpL4Mk^DxGdnH>z#;JE`CeSb&i#<L!$#@G)F4pUs<P
+%q|`ynaa=~iLU!omoW<0#ii%;?70jNNjUEWEKOQ$kaV4#vgXomBLNNElb!wW`iKF8UMK1aVEefb&aG2u;*VA-cCkcReD@^7Pj03p<%ck<7FHkhBNMjXBva=xB#BQ@Vk_^4sq5n#{ivO?
+jRLEdTm|}LkbkSn;(MivRGR{=N?kbL)`@<rtDf<MscKSCqTAC7nNsn}4(CEhkHsl4uNAajU?T|WN&E<kZ1t{qg-S<|4=-i8Xlr&AFG~i+wjoL07>hTE-RJr#(-%sG`~iOaDC%m!$g^ri
+KP!QDb=NmK`2ei|o;L&u6H|L8oC3+*@-lrs2aQaK_|F^jq&~R#6f4~`EHdp<qNkZbG6di7CYUMW{|zbZztg6I|A*i~wT;^3?jv}izkj-_Ulaxx9*gKBD*z;EN3*5aWG&94+L2WQXNwY_
+ts1>ks@jDUT`;8kgCs;ZR$Z@`Ti)nVi7Od(9;a>QmdmLHiNEWeW^)}j94>$Vv54mwjzsmnlzTJm0~X)Dfz+uJC-B+W&V&!c0a{0~<I8=-Vr;^fZO3Jc?AK-IRvppB;@QV3$ma5sz6l(v
+J3%aCR_!z#6y(CRoMOVK6aXUZ_qe7yoJ39&S2b-Vu~O~?tJ|bmT<vC%E975(v9r1Q#@LpHEstVK{H?Rq^;#l@x&z*^pB5&U_)`R5-cVw>QWGTi739YG_CTw5(CP!YXj2Tp=HbtOfDose
+?7io61@-4r3-%ziSVDA$Gx0#K^-xG`FB8M&TIr>r>jMo=14PX;1x8mZjAf#*^@ICC&UBmMz93Hv9@ivPi<F+yvLI`-S8=uMgDy$0T(=j|f}CU+U@>lB6_?w4Z#dJ&g-i;n)(eVc6UC|s
+n&EVo)6LM1sp;;8xm(8WpZ@W)jMgqf90<y7MKTzHWAIPU1=}iuvM>BgPyVw%rtSTmm>hN`0F7P28`1%u7%;Eg{$x32_b}Dr_<TLhR-RbI;k*F9_}B&Ym*Qt~P@(6z=sEBV5HJ@CjR;1=
+OTx7c=fPf-AK^H}+&SN47W&4ID~uA@w>Nv7yF&mZB&oU#)~+a4H~sm4C&oat<hz0)_QS))v2#K=(sVK57#f0opVk4uj2?i35+H(SC%~K0r6m+Qp{f$?PA4F?+w}EoZTt0WYTEo-p#5Zi
+P02?AiIlVSHGmn(E`2SR_gjzjH6XI_fnT$6p@Of);A<J#q%R}(@!qNRFI*uFJY>AUa+ciihV7<z3NE^nO9IUC@^c`964)@!s(KuesC5xWCD=q=SCfnNP|0Gvo(_HSwXiwIUqS21^Ushs
++V?9=eV+k@b5@R;=6msjR%)mygf&1I!g1T#eAc?1huT7a+IOnw%<MSGEg$PWaW!#UK?CPCFfs9(%LoY#RKr2i1-Zqiww`vvp`sM`&L=v{#6(>m_-DB}^S5BRU^#$El96&$cLD}vs<>Jd
+BcLijQzk8ht88=Nd`}CXLtlxjp)COXAy$D?wxI2FEyUu}p<SG=q`@HGY<%FK_|YJ=Nw$HlG@zbm4)2!cezITx$$ui0iUScLX$K_LOWP9Zh=t#6t6G^m;g3}f{@5o1-f?6>R~BEC*fF4^
+aSFqSZ;kYh!+{Mi@R2)kJ6tWFRi<wHMWK{=UU;L=%LLfcU=2hga{y&qiJ@{>!1~-tLg|QjfxjK<3{(KZJ(6<I6!1>R(8**l-=k4eY~u7FE?in6*S1=8eP{HCSKSkJ;KvR>^6()~;Ui$c
+aT>H$H*MAZJ8q8eA3Jd3uDUlC_yqPnbs8W!tG@DJ)fyJ&s;?uZTJO@cdGiE;k+5zzZs84B`n|wEa+$D-WUqdG07nQ6f1%-@fVYvB&f;oX*>DOG!MK^n!vjTMM8Kq)2Pzg0K!_;7UA9Ve
+3@zSH8zJB4#@2F#ZF4~wg_U^V63UhO6=|0ltfY!6?WMTi9tG<ic4(*kyKw~&o|`QHa?t!`LbQSK(+%qPwSaiDgq!r^;`g-f+^UfW$P$P$urJKP;=>mUbJxZqW9@PaaH*pUs;X~6tx^Zt
+#OpwUk%)(1S8RisL-OT~@;LN*TmS}bFvMRwfS*TQ$qdexNUUK6^qro%0R33bz$rG@H*gaL^))Cg%;f?_u2`_i2p;2diPkEy8nU<{m(r~ruzg1-B6z=ZyYNK>l!_Iat|-2#i0retdTT!P
++Zeu+od}o1hlrroyGL)bj2QgbH=6lpR8-Bg%xaJ4RESy5sfZjnr=B}=e)`Dr_^~0r2j1;9koiya0eh%)Knx~Mz_ZUsH2rlr?y0k5SlHfWjD?DJs&#sRb(D9|jn8kOTqmGr!V-9_>uneg
+Da7zav{m1qb30K{I7MTG#+78YIMl2=r7i&;*+&w+m2<Q`NS$nT;du!jiXu2h5{e|L{6PlJI};S(Lw-YMEhCglbFZ)PbSlkGao2-lYtMs9dAvJnPo9=b(|WBoD33xK6yxW%cPbB-2()bY
+-B(1JpNNX3bIOq%AQsDj#(vsvJBhJ<_SsJ?Ek<c?lPaGz6}%atC5f)lDiUjj-vL(6fMCOC1_T=vuiWmx9klS%LF4gW@I(KHYQq8iY`g>FI03u6J}XQ($N<_cZvh0MWAe>~Tqu4-_kD<<
+u8F?6g1|?IQyfMR#_WKj))*%d&&V#|!?U6W9}Dnu#H<xq`4wTC)B`OS<2IQCxcD%lfN0FS6xKjTvX0S)aJKunLIFF`E(5en&+pEdlnNYgihEq{wjqK}u!Q=C?JR(!pAmD5hvcU>`mq=Y
+r9?LkaQRXOlrJUV?;HyN^UDR|eQ?5A!$+_lQ1NF5oCDwhpJUJh1S~C-sLPdCqTwJTrw7;o#jl~S@S#b1D6GI!28Ine0SK(e_;*bdlsb7npd)5ru9@QReO|Ify|Q0c^poRxbC#X!^*JqA
+Y)YUr><~i$m|PzaQFc+zi3Y(x=X0{&@q;jB)oK9D(OQ3l4=a9r3d%UxnMoCG<LiYinW*kd9#>~~tav0mLcl_i^>Z6sHYF_=jocQz@pn5a@3v6N2~Gqm9Yh=_FdxgBQl2!s!0gsjB-41Y
+=)P3iirh3)qSLzOl}D&I#li{|Z3@*FdbTAGdHnbxdK|VxQfxmvH$r;YD}#;=x&V<$XK<f30y-JMFVf0qng!11|Ko~75t+C|KLJZ0?ml?7G)i}Ixz^E=WMBV_=Ux)}?tF;qdbw8D_xm?`
+o^(aj=rnwL9;~Nfl?#ifDxQf$*R6SP?=&55*f0NEF*)aW1(&Yy23%p&0+B>_)K^B`<CMZA6URaV8Cjb#o6yZkL8VOWd~;GzYQQ9?fH<2ZnEg`(_^RP1Y{HKg=(6I<j1vdYD5$2GKs*T+
+aK}J9h#KJw)UzH?yIlhzNR%65dJ23^#PjeI7$FV=i;!8tZ#{5sK_9A@X_;F@@B*AXG=s>`L@C@NFoCudzHUjl9?Nx0zxR&TTTnVX3AIs>{j>jh=C?m4UG<CKrE_EV{HJt9WA^~8_5{0M
+T&AXG_sly)0wR@Z_Sf4PSkG6tNnEz#XpKmaTfOdEAX@nE=%FHbpwJFHV8m{u3ZXm8DEfo$R6&W_hfyLf80TOKV3*Bj9s<UdnCI;Q)nw#qX_<$1O<Q`of$*EKi$4Mah4;4o60COzFBt$v
+mE+E*vuu-#dMuG^S@m(N(=i^~b9l+rhY<ic{n`ojS|x)ZQUNZh*g5zTK8+ZGS468;igBX(tpk_j-H1Z-g8bfGqz$R}i3%Qphzz(yxE#JtiF7uZcp%5jg?ci<Ew8(MDPf33@CH5x4h;U$
+-Xavb#MpKaj|)RLz8{QB0bw1+fNIkN%D)wvX9g;<NBV>@cS8%yxu>WAjvNE{D5fl2TGAtTo>P+CXkqK4H3}3%#-QLvi5*zhGb?w!XSaLjiNs!+rb(sr8dV}Vi{+zTXNhudGA+F-;kV6t
+E2m$(8L)e!x@R9bE}5F~JOeJDWm(A*pMVt$2SMV8N+j-c&cQ%8o!dY}l5+WyZkae{LT|8}sbQh88G2xmwr5W$)(}{HnNLW*v^8(hQ{^5Qq1J@Id>8B1a>}KcM-|kyNx^Oe<Ua_&dB1s-
+D%F*W_ST7kbA`yn!v=uNbW_(6k2978VD*5&1vu8%&Yh58R?fEZEnpc`u_#3g;`<xf>2zd@aQf~5g~xsM;Cb|dfnJ-ArzS#zxA8cn8J0AImgJh@30mkIq-abxnz1Ii5iDjOwQ=<m(o~+8
+trKL+Q;6U$U6Shlh+zDjmUbe~ij~zI?!2%epChQ+Dm#pjw+V0p_Ua5Up4vr(S>p@ZW`zSGOxh~y0}E+6G_asa!T~39r)6BwZcSVZHtA)et8APgr)9J%SYSbx(F6shL3%^UWE>e-5a0ns
+2HTF^={^@H^EMLpKvawp72Wq#^#4HPO?pv5J)VRms6A9`1+vqaKbX@?bXD+HF{)QatoVe=cMHN<^^-Vb0>TDRLq^vlyTEv*k4N?3-)fj?DU;;!|3dqLuk6q(fiMkt<!<H7ElwFLIJn+5
+*!}rQJMDK%xmb6Jh?^KVvk|w;P)Z(vLLKn*=WzfNJO3+4-8zm6C3u$ou}66PB87R2B3dgS_yQnQK=&y)2~ri~*jqwX@LjcwAS(i@@U^L{z&fBP{ixrKv&nfeq8Yo>c^)%kclCryepI$i
+id!hMyxJ0xbP&rKgGYi=4l*Aqxd|>imOTURW4_&+7Z@=;LEniq-65#G4uq>65T+zm#8D;_^S8Mf{enyYx5H+L-~7d|-?%;M%sSlVH6aYM;>!=@uJKjHM-z1WUl*`kT_;-)&O&Dhc>CA`
+4B1HF2CLk0i8`bWx90FlqE(z|<-O;x0MA3<VOI$qAd8ofzno|b(7%0d0We+F>0B^+6C;+PNWROEj3dS{BCyhspK=cHHtiK2RV;%7-dj1H`RO)74E(X;E8xY~SE36rkF&{{!sl!~fds)@
+efd)wG=UUAN$cXFBsq_`J1Ovnz@kPH{Xr1$NqvJ({25uxkJ#FYz&;5aF3%$I+yH(td|IP%DsxUF!7$nUqX-0(YCv7tcirHpfWB7`t#J}*pd!Gb<01Mb2r>lj=_mg11+TcJU)QF+bKW=9
+Ky9cqP$1G6S?@r6McWc&ZD5BJkEYQcx+si`WLlZ&8nmFGSYx2&rg2gru+p%EtA8cKJ6e^DI2=kuMb)$*FCHF0SfaecR_FE?KrX!<>Zf_%XrEiZeY}Z7fKO4U5+h~HuDXP}5>BQK9?2>D
+Ji*nUX!RVE0qWUZ;TVq^C4V7_JNU!z|5K9WI(v+|b?~8ae$tpag5?%o$=?2di6k8AaJK~H7flplTt+0ph?r)I8h~jOH6lrhq)fcmNd6xIx2cgjWbI7+h;SAZq<~>u%;&{tfV08{T;G;>
+oK;?4;ctY%hybId?kdk&S#yJ1EJjDD9s=CPad3FGqg=_Ln3Dd(y}7yd<QhpVoX7^#W`t5cURI)e-45T#=RgTFPk0%A)4b6!W+MmLH+WICyC|OIV{YEDb%8F=0Sv=%-2|@a`-Xg8czL&h
+GF=5_o#ZiY6h8q8_KdQX0>d%$aRrX~JZ>7J4x(I|C>OkACa?G-C~#&PIM2mp&8qLgb>9wzt`2bd`2lgM%?vTuPD5DeKsOO8sw+^F23V<W8I2$YRRehpiTFtgAiAw^1B$ShubUJc25$%e
+b8`sC7Nztm9L&dx$J$UaU`XkNKN|Er<e3ccukAu6lA9R}F}n;k9H&L%A?$jmsMAA>#Dm_W;Vu#*l2E`Rn`=~#oCjf%tr)^%A2BRiTib6p&9kG9@tA5y^r!u01ZK0*B+6#UGZ616EBbzz
+4%c)-Zk9!SOD*~K&6UE=%|(8!h=_EGL_c$@NIG+u|MJ&Rj83Ff`dp=CZ{-^9ueB1CtX2bEj8-1O={<fBJ%~mmjwI9+NW6v3PZTdC*VL485@jGQmwVz9a#H_aKWgS8c*(XoUr%iJs~Vuv
+a(J{ppH>ua;T8zp!<$;k{URJ-ynUvo9W3~%tAjKKbsH^k^8|9*e6%XhWw`eMpSZTPQutAQ1Y<in((0*F2aIF7MLVKUniA-=r?g9o-pR!VmhiyN=|^$Z=sCzYz&t}90BG-pbR>uDAROdt
+Sh=f!IuiBLP_G>GPbh2-Bm~n93o4k5yyY2!wD1rhVN;^7r7?g_TMzv=aDv~~b;`42vgQTQL}ZL4ZWCSrVUq($_9AH2mnZ>H+H`J}+6NGr1QgrIRtL_h;`+8-5)J?yij^pvCx-KXw_#}0
+h_YkixNBub$#*jpF7h(zlnG*+wglFDvley2U)<bKc?LHqs7|iofF}7tw13h#X3&J9$J{IlQ>@@PlCDM_RWdCXdg`Wa@(E~dKgf1c?1mVSqa-q~zV@4qv9thCe0~v75B4Z3Vv}l~A(BG@
+W+P%0$j`nv=sw{`kSgHlEI|hIW_+WaS(@>nr&xgCCOQN?9`3+u5BkWh$|oy+5PUGOqGSPkUV$Rs9YFK8*F)w@`FpJ5&V)Sc($F$`UM^2yZK5LTkPNK0_6SNtlOxgIHqL~ZJY^;J@*+gt
+s(-ZiA1_kHqV4b`?7*juDUfQO*LBSgC}tbATPl;)gcW<iG78u-!%jml5-82o_sIwrWU(vqY}|kawN&mXc`t!aD%kK$--I10D<zqI3gd#(2zWJE(C3blu1rvj2v=|N`+h?Q2pV77(}FM{
+f~lf;!sLo=z|N1Y_~N2q3I&s}w9e28?}O}9s(+QdR;v_A^zRweEBwGj{2!Eg!m}S={nJ$s(+mhNy$y0(vZdsUjL@n>vWY?F2Ve#ELFxrCa5sTfO^=j|Gh^cEs1JXfV=%u6!0Qb~D>7!=
+eHNW#-vu_#dSa*QD~RovsvUl8JA$e)7K7@h5<BPetUg-H#fQ<VnXOWuM`ES2;WC_$!a1GZsVKBPCEnSE&YAY{32?jY#;C*dIn}D~(CrMc^7g`D8NLbr)`2eefuJ8OG8e{>=R((Ofd;w-
+jch5}^bxqDU_Q6><<z)JxC8@D7L8{GN;fCy2G0UN{Pzwcs4b)v8m0&-L_8n|ceFr?m!Nf~{;M0Y!%`rN4SsQYBfHE4XL9_kq7*MtNqp$Xj;Bg-a7td;q+nzqm)y1^K0d?~Ul>=%t<<qz
+Q;kFiO$SC`Ne6$Te!w%ZzhhGQKru+n^EWZp9wtD?A!Xh-$YL$k0wmKij*MI#&|lfaj`R|0k20Lb@df!VN!Wx|PnABPIE#<h4f+JqX~4pl3VxRdU(5&_&$$vc%cMJl-(4cXglwx0s0%>G
+YQ{$q&SuX#eJfEA0iRyc^+BKj_;r^A;d*$XItC=4qo+NUyo!8@eqyX(g*-a}y*5f9NZC?g0lxN`Hl0S#xI)%J5?vNXp#xC;hb)GHyJo0FP4})?pR4dBFQFlQYR0KaD|5wNB;C%P0Iq0F
+7lEs5uF*;9bNuge<%yc-V#nYprgCL7ulWBnHmm*LWixo|Ji69+AQ%5f-~a;*$1fkojGLIJSD<QEGo?tUQT;XY0hrQzW7A(FA3-EKi^N*z2rl*++@eyD;x@#HN-XDCpn{(vn$MYWH$?8}
+brJR@)Q=I(0!O^C(F6tG=uCk~FJ;VFzo8G+0pymNQ;3z&A?bBY?QlGVL<az1Ez@_$+^u=?Y=C)cHb2HdoV>yYct1fPgP;)Bqi6(_FtV1Xq6z}&<e!+4kM)IorTJM-W#1z4+{yul{ymS}
+G6v_AgU{M8rA{99!{ebeB4}TZjxbi(H*6sgLBAh!Sq^w*@C|FQdO+fUy`w~(N2~##DX5V@u|SrID|zMN^&aj{7X8f<&*Bhr1O4xIn)&;kL7C|SMgwag(iuUss_#3@l%KJn;teet71J?q
+%)fM)MXm&;glHDQdx;{mwmIv+_iIA)Q9o%dOK#fv(8Q&^XfSn{PO<p*;8rrbbDk6kFi5FGB`_v0)o=d&jhBQQ5MNC}!s@u#5*7wUd*lHHZEw+|rny^5EVbhP(KzZ`Xw04WAK^%zlO}9H
+#}4_Jb2SHg9OIc9%hXBacw8eE9D|zb%@hHyqB!0(p(f)Y0Iuy!efEFpMTn6@1VPBdp)(+2HEz&F{PJ1?o-4LStYctYAcFDb5JHzcm9P_ZNgI*zg^Jk;BB4M<u&lj8stgOQHdx?ZKxT^b
+aEEv?e2AjfJj5F9>s3^AMM_w)rQKP9_kMaP(IDn?6@1&27heSoJ!?>!ioz!y!_m_j^Y`|o72zD;0k}1-JBq}Z6$EKnqndKAe`5A2rXePKZW^|k%N|}H?$OHuuvju60J{(seT}8XV4+02
+z8b3EBV}Q=Csv<<J&=4979p4olx;6=h1*2a=AR~8U~jCdM3b=rmcbZ!41TO;0G<j=BeZZO{<b?J!b8uflB0kSK&x{F1AarI%V<?Btq~&bDZ|GD*nrKjNNew>S}e?tq62BvY3Jk|13Dke
+xYZF4I$;SsSm}2M#j`0zea`FAIn{Ad4G3l+14zj?VzEB^EMSr1Q6`thmi}-JfEvV;t0a}NlQV$}I#ZgC*y0-dVoCD0uKX=bznOv(Hy)H!Br3L$ioSc3;1hoYIH=yOoK&Ys3Se@H+x--=
+BF&G!MiH6bLM(>HZcIdwi$;D(<i+fFhS(F&c1Ns(K5T<HSSS^w5L!VU)oU*jU7i&3lz{G%l~u;mNZJS?M9NzAfYA#!mGsMI5L8$Bre^zymVlJoV<hq5bYZWGv!`u39Xt?SXJ>B~adJyP
+%juo+xyw7way{a;R7T}4;O@OAGK_Wh=UnGS>`CrSF1Orkk{(N>TXHe{p3_h5#HTmfv%jBXXRk{r<%PmIQ{E21Q|fIMnKdhb=tP5R-N=EKOED=-irX9W4Tf--!4KFVc4!QWW!Ru^&+GQC
+sSvZOk1!CWddXon^%Pcp@cbZ_eq`w2@FPh2O9bf@^Z6_Ed?hjP{6-AmutKGC^ds{Dj{kf}byvzb8mtBN=haAw3F|n9A&0a^%tW66LnhmZH33~XqaRd?4*1jih<}1;>Y=5_HVV*TSI-eU
+@=!4~Z7^x6aR%mkGaoNs>jfF(i6HE5AeBk*k&_C@a^Wx#xmd`?j0uosFsAx|*{Sjzz-as&J-Jr`003`$z~1d5MvzV&s?R|5QN#3Q288n%;l5D!QMF2O|6`2IP$bbmC6(xDHG`)R<=Vek
+Fn93k<D(V^yLINsU9Xo<*p+eOKqzKk4zP%^Nu3&3O%U3;jNL;Clto^loq{tq&@}5{^3L0K;NLP-e};S*QKCZL$qQuBGNCaZD$z$bIiFPQ<GxFX5xl^EL*qK*0&jvno`0q~(-{X4*Tfmu
+1f*xpf>EAK1Jd(oITcD?dt=Dfn9*p!9XzISvtXTHqC)_E0)bnG1I}DG6C-a^2QWxvfDWn;U+hAI?wIS_)JIQxwsmN!gkLG7MS(06$?}|c%*}ZX3>xPgxfG~2F%jw_(ZYvziT~i`+Zh#h
+l2yNZsLwgF{Pa*{sT8Vz;p?HJ=k=l{WaI3DHFd>n6^~jsE%^7onSzao@js~m%6Dz0`)WYBRiPFT_`m%>`uHf&dwEOc|N7G|0xY==QxOO+>Hn+$g|#fVCIIVS{I7?v|H3er`Van#*8RVU
+r2bz?szjg4R+rJ)QM$9FvrNWEt}i7+F*+(y$squ>fkzn!2L;Tht<ZOlVfw{Qc~vDaSbfUH#w(c8niM1lQVWGk(SQ6<3dn1xw4c`4y~@C?zv|~k87kW2*{2<6H1uHPQp%Y^$tr@be@tU#
+Yyeyl*V!w-f>8SG7#FU+Vmphik98@h$Ya(2;Pn>iwY_US6TB7Mh5}UZ^D}GGhZ()>U-^?7Pw?=~FHJ5<8<W$m!BAYdq(`>19bQ3|=6RX_;94b#HL)(tJ-B^lXA<fa03i-PrTc`!X8DGN
+HW5~Sce?;z_8gimT|J=KGSb}FD!QIX)fecJ<$3vUE+0$h7Fwh)7h8S_YfAz9)r$#U3#zX54KE0dt42)8sEd{4D=>F2WTjF`pASj;bS@YtNs%+N(ifB&UQ5}~8WIbEK1VA2VfvA1ZYUsY
+!g<2}9KR3AXps)#=$>2wZjZnHv86sNb@aHPv{2g>&^b-QL!Ad;xK}Lfh{w1aUoC|T;O^TmX34AlrH1KPH8OIR68c3HW3c?`T3n6lS<rxQRjSs;KQ2+p>)jvkKf6&SFl#<~qb~sN%_m!Q
+&anl%YfYz*-kx2mSS^TYOFiApO^>dLq_0!;{9r-uw8}L?*5FGvpU-LG1L&~Yyt)h*cFx*27Us^jx-2fd0~qiPHI7vf)_=8Zkli55%&XS1nvKfTff*co?KGJ7`J;ThS(lX$Q(aV?tt}QH
+sTk67VIj~A$n2S!kY@a+2T5gZH(kCWug&zl&`sl*m;5sB#C_Eo4nyDn*w?c~^3!u}FCTNO*34lZWGPbQ8bP;~+=?9ie1-!87bm`-I<U;+0XvkIgn)7L5sdjv;WPt@+`_J<d6BfwVXW|v
+rLRAxcwVHOY#91EvGSWw9(H9!&mYJ;0m}Q(G9sCV?tsHhU~oESyCS^_kwv^eNbe7ycq?K?NJ^(Eu3}D)H(DqJ<ihN=B^Rbn3O63Gk!eCz+TTCQ81A=I3is}VI#n=@^8Lew4I4Hf<Pj4S
+hYNOUrGZ-~7ue+G34P!)FZe`ep_MD7!Ti^_iJRsLa2CX{B6>G&fEqz&(Sx>Wwsf&QDPw=U#uLLld!17j{AkTcS!V{{$hgnBVkb)Nn78D!+stTV2AVR)6uLCi#+2K}Tr`CkFeq|OAp6X$
+G-i=03VO|-W4`<7g`-&W7%u1w+ST;NrsDNHu55}X6QnC006wZ1=YrdZAX$w8<aliX2A6$^B>UKAj4eP~`x}4EeSgYKlxn%-JpRWI$xrxWH3)xv@qRrSOF#Ey>LT&nu%_#SAex9+sBh%=
+Rji+1<~j*<K1^v5+0y<gNMgt0(bZH>RlF=16j$=@nVNOACr`yiE+Cl#)8iys%x(ej>j?uq^z+pEcA%JQHxuoBMNx>M%#aJu^KohQ6KdsJn7c-Nbvyy60^WJgGj)^uM0T*Db@5#*m4XZi
+yd8dvhmT^KRjn;49**2$<E^|NWBWpz>Yd83J?tCUP|L5`*_%%Xm1MSHq26W+*lJp@-sYuK*!fJ2%UC*yO2ajzcr^%GI}2yf4xiJ9WaV7kBtH6eZBoA4<+p3U^{u^16ifsA-V4-FjHyd}
+Cl_t`COql2(>n!~{k2@!&CEF%z0%9i-PG#(qX0+WdpV~Z)&=aeIY%S$L>q@4Sba!`H8Mt&(gf3i|Kdg<%rWi!iW|M2>)O~4k+%ZbMQlc@dMJ2{`H7NQJScb!Dw4fhAj=d#a;vfyq-q|{
+*H~9Z_KYg!sI`--&Zy&3iN7uPq$ICV{+AlnEb#{IZ?CMA5TH<gqNOYdrC|QlEj0Q$xj1?$%}xyoT@l*Q;un^52Yv+pQ#caiiM$Nec19;bGQd~a3zUe1-9GnlKYOg>Q-kU%)6hbq>*FlH
+=8|wuFB+8s5X7Jo&At&^^>eHC$zoOzfJ;Itew*v%aY)bs0aJ#urWDeq;#10VQx}ZM8o-g%4?|kvoX);r>H9Mp=$H7_lUd$4@}`+hjsz+h2Me53_KRh{`upLHfDkZy1%Sb&pr%p(ZH^?g
+haCBYxSQ6uqC7lsA*xr>vECr>x(0eI9oUR~(hW=Y72mPjcFwB~2Jd%Z*yFrxvD>jfNx4<p7O)tjd_q?xrA8fOOx@}NDTDvO`u>x*{|_Dy$Y2zJt(J@DV&QeXD0XF4KRHK;hly0{E5F}J
+bydN<Q=(eAj4{R>g0nwij-8ps&4^wpw@BQgl*fujtKf@DW*2tUf`FR5<u{-gpb{WogVI5u1wTSKzF~x85qh9JA19R3;dR%1e1g37fbvW?QF(s;nF>Cii=%=iyu3`3=giF7xN*Sd+P?OM
+di+1!WM#=fQ?vv=8X%gd4}8(Qcj}!kfS+OlqUKj`wD@`uN=fQC2K?-Eil}t<3GDywqMEXxTKPbIb0h<+eKwtm@bYmy>emnFcl}9~;y`+#1X2_#gK<7N5nh$x6b%{7K~ey?5^F`uiR^|7
+tij_e@N@$0Vf*Ju0s8{LGdaBhD%dJi)<;NVI&e=t9E##uP(23N{Y^ruXzR<(C3yWS{=?7ChN?$V{m#hLd_CDB&R<3VMcXQk)PZHJF6ZJvG#-lDQPjl;*I#jvuHKXuqbx9y19*3rFp<Lh
+e>v3jr#{9vhlE<rz<a^LLLsyHYIk$Zt|BW2&G{>=B%BMbU=(xAIQ^gqi>o{o!D!@<I*U72lBmXg%xm}!R@9r1ro}>}d-Kr<yb`pf1plq0{%0Qzi<Z`A$rb`%kfs{y&MJ>t@N-kIQHU=&
+6n=Q!*Wdu=T&CyZyHI9oE_w0#<k4^<#17MkLRUq;Ii3i}!&}!3!?hjkA&P)+Uu;ob0`SPkkgOiHjOA7-)pE|An|A%NAM%8Ahn;n_DqX_Bxld29J?}v-wi|%|tW`Irc_QXI_q0xIPNWVg
+448O%pb}H8eln!o*#wRC0J;lv%?sA0{x;afEPF04Kv~HmB?-xWDqy|C>dd3^*pvlSq`tv-m0T~ti<t9mfZeCAXHaT0P;caBU^V`yG!|FUKtWdlNloh&V*^k+tWtXRTHSQGmXH%Kh`}%Q
+eJ*AOF^e(Hgg}zxL--McOb*>jSe2W2#Gr&e(9b);j}jx@jH<d#I+r>Ds5=0De03w79g<$>7#W~_$SgzwtxtG`9uK=;6p@>zWQs@-Fu?i-X2+ppWGktKo?BBA9r(BK_|^?|yh=K5hIZr@
+uhj-m)jW_iro--i52Tw|R8PNR>)Fv|%=1&KX+nI6fxQOyCSR&>%oAI-6zxjX0gEU~(pfO$Q36xD4wxvHhlS&)fkFNig>6mY_EV?dTlXXLRE8=|yfIJw!%W1`JOy5d5~F@BD-{{udZ$0G
+lfrIW@C1JFGg-eQ$n&X@cy`o+FQ_^|-+UBo-q7$kp7%pwid2(42}&5CU3Jj0>1xtm#v0YqXjRQG6!|>gV9cnheC|rNY3rD5WA&Cr-*1exehw`w$Z5xiVmqOUtCpeI=Ik=G<pbdhu+{~f
+68UXFg|8Iqrtr5=$|s&k!YQ`E8$$RH3IHP{>!hK`sMB-=kSn!7J^ZA^5Zk|-2l;t5!CwdI{^901!uNPxJ7q%H4_YnuY>_!l9jGIo2w+Qs56(+{!nWnqgDl54cn)P=JwyGom{s8wpJY&|
+z<`n+!bu)tLn*_FMc8P+a%rdHJ2*svMgx1yl2iqkTP}+|v};rk(R?V{()EZfu@BJ7Pq%^%;U^ZPMhq}c>l6(xp+0gkU$av&@`ZUXB8Wjp9bl`)4CF+>fh4X9EcLOD;)SKK@(i`^oC;4y
+t3qhxnU1H2P%69^bep}?rktT%O3FK)y11q!%D0{@A0KN5Ff2^9w7gIjYl*3)pHC4$_X{)EPCnJnd&%a3QQyFA@b~N36|uOcOdg{&S%6}hw1171VetOs1oDBfneT{U9-NEfuYfolnn1<J
+jv}X9?z60I{S*ngcBI0Zsf+|u_*f=T$BrmQ8vWK2>%1Q>Gp%%ivE6<U@OllL*v`9l8Z=(0(t-Cgn|e>b#)fXgyxhJYjKkJU6b!NIy<lFfNsUt+Z2Vi19(m<8J0KS8IIQ-fV4^z3i$*a7
+WIoUN`T0HI6gR(ywby@f8T@PbP@q?TPfaCCl=gi#XSI2KSI3L-YHNMBYV2K+#lF_ROxI;?F^(U4A5CF1ag>tPNWhOh`G58&Q+oF0PiczvtSKsfqUD-lwZ9w&`+YQyYL~8GYxJ=FWeBqR
+eB`-tD(u33HT>G>-;Ty1v8Pn+gpE2oGto@@Hf|mDB<?>C3E%^QYKcRGd9&jc6L!_Eu6DY;uO@k%izB02j?BE4;wF-5oZn#)JhcY;b;z!>=cs9)!X!Mkg1M9dICw56sA9XzqJx<d@*iVB
+En{OJe6ssjnl03`Th1@*5dv(g@f@1mfX`NhTg1X^rfqH>oUq^4QM)s$G2w*_c_EVJefPq9iW1~=s`>HCuPZiSvzG|_YyWd29&1xCt6n)C`<O22QWYM$69bCZperI@;RATGrr(U^0{=Nd
+wAV41(vg)9*|UwT&*ws;1djY`Z>-0K2hAj#$OO-|C!Pkg1#T_zzs->SvyUh!&I`g_9F+UJF}Z%ypI>8g1NT#MMMCeBOF+L&_D5@PvfobzIo64HvyG+2nQbh#zM$CcSA$}tPdWP2WN(ws
+lhyiuAg=FzAg-4;685aG>BT?$D1A-BB|iGiB-|(LQBdR9zcSKnyUp2iQC<SfT`8o2!DIwLwk1}BG$Qfnj0w5tMjK3!$Agvzad3H0jp0bEBT<cPF4dV(999{Xf`g#?_>cng_40tPWVctg
+HJi&~+`SU(E6%y0uqWRE1#v?U{pFRQKF6Wv(9X*5Z(w&jadf+ib$}O*=et+>+O5{@m34gO*YMjfjVRvbP6WkB(8yaH)qu$*Q8mZMHZg4DEqOs6x|egV*s|-#MntygNk!4cM%E?Br=c_u
+AM!;ZRxan+&c55^I@4@ZFBaAT()QSg6Xn&MsIAD}5JC$tmsJ5wz2pSxD_jObCe~!j$Z?i&=k`UR*lhSG3E{)HEm(R-J!(<W7xy7JOS;V&xBi|=Lv3l$1di!dt`l%?82s_qnXBfgTcOyI
+bOh638Zg9*Ayy^*jjHjorQT~f5?#BRXtpDx)xiRsF`sW-hV!9^BVCU0ca5RMvbHQ@Bphr!bxES758hp=4DM9Grb}L@QHMVsA>zr85U?NN5GNXP+LJOIENZ!eweF*uXF6hV(m!bWvM!{@
+LW1TMP$J6XFf0Q6IL}0e#>E;`&l&6p^$v-LVYxUB!SlLMG6Ov~T6e2pXaX~)B!!PqB%X4Iu#(S-KfXwUzkXz_Ellvoz7l)iI%%RU&L#lA!CCQOEl67njia!%j@8D?{-_m%>S(a0PnH*V
+Q*H0ZD|v#vw9_1j#e4#fE=Qlr4`9YbJDw7s3l-E~>Kcx9`oPS2lXww+k*d&e4uF$Nn$NAp+6o#<%}0Dtw;3M^WzNDZuxdazXs*s(IZ%A~2o~nmRi(a@NZCJh=-x|ikDWa=Io&i8V`(27
+W!Oh98Hv?qEf(L-t6p!hG6XPu^vJnqm0@kdfTl(ED~R+E2y(C!pAPz<=3{FbZ-cW$`T+Ib4(M7x@m_d$J1X=(S}BV%>f6y=wU;yn8dKwTbgfhOvunNgvunLqALFK;&B84{w$^h$|5dn>
+d{Ax*=}Ev1yHR9NR8wH(T5ktx=P?45JvAoNR<EsD=PN%JFeHPzk!j+PZxGF_t1K#(&S@-JwH9zm!-Iq8HuP`VQZA-a<BpP)AGg2}1raFmHIEk8{mXiCtEtw;vaquG;ezwlJo^t#3+pm)
+SsEvW*#`g~PLHs>q2RfUte$MwaZZ64g`Ol<@WlBWVR^4OZ!pdO1lL2;@R;wt9fO@_azXWd@CZ`s*#9(W*83Awp}EQB?b%7?s5oafMRR6@@m9wdUbI+4&a$Kjhw#K`*ax4H9(A1Nyz~kO
+9^s!vBg6bq_BeO3VI=WpyumO0*sU;6a)$+9^wW%4gu4{}`!Y$kt~u?DiCwB&qarsdRKpg{51Mg?gIqrTLx22dGiKSp{p3IS<GXRQ$iJ9J^W6}Gs5pZ=As1Or;iEGWm2N~8^9AO*8!n58
+4>1gu7zH?aFo@d2r7yll%9=B1zn+~PepHhB)A;-~N0xFr*8#)uumJD5>BNqsRWZK-UQ7C^U=j>eEC774ccQncQo-|BS{zl-$LApaN$OAj<P*3qqc@NupEREtsC24P`x+IOf^mtw{^n2K
+*!|>KF?c_y=~mFtGInN1{%N|FD%A~&Yi1@Y);C`+KYQH*;!&DX`K8nab(L;lAvx@2WXNzhk_1{@0=50v%`!FJc=85zFO`X1eHr$4`Nz5D-6S*U$Z6oOIV@Pc^#snrrNZJ1*GMR~wYBWt
+T7!LI;SwHF{ZD@`?{{G6;T4qaFw=t#?Y5v2brqDuFf*1m?=t*inls&dml3&}2P@vs)4cA`_uhJh2X?xYNYT}R%_UBk53jPkeo#oai}UEluSCP50qS8dfRhwLjUJiu;yEnPn@p2~4!mxl
+fjMe4{=;8;;ll(fN5|9Gpx5v7Yp?62m}c}e%bkmv=-C^vyp(hK$R&Ukou9MCsqO6;+Q4N_D|D9YG@g(KT;cSp1x^gjnlgjZbDMRI(+VFk1a+Nxhy$vDIu`ma%@{??cjQkd@#9~!dBK0J
+Rvk>3`RA-uF)E&eJU@h&m(2-9H*=d`>;82j*mYYN1V$bU{k*ME)oaCV2_P@U9!*E)qZcdBjx)`3q`4CWGtD`Ta12E9+f?p4mZwflyDbC(X$89HJK|tR7j2)cKX$7rXi35PyYv^}#m~0a
+r;E>eW&H8EDEbOpoKv7s2l8!%r{`J~^y`uFRq+v$IDL-l$LWJcb5dHO69hNJA%m0suo;0P8DB7WCZjPo^L;X32e4Vpv9|G#^3IoH+nh(B4<S7=4uZTJN5uBav+i*`eJniF$$B1C*F`N`
+ij95r0rYd&NEd&75U~F%AHpe``1<%7&nn)#UDpkpE&mkL!ytXW7XplkQ@ikr12(zD-~6ZjqKr#;Lb!;U2r=62PZa0yEzl^XqBw+ZXAx_y7oo5&rDXZD|4K<MWK^p;p_4|5;i2PU5}w29
+o~v-~FiYbgUhFrXyntefimcMl4CH9*aTh5^4F?rT(Ue?F9o&s#WxwN5n!JY<RWt@~;^>Z*NVLB>av#Z^1|;IWC@xmia{(?sBqb<Ad^{*Fjm8;FX5sF%FSdhSn^aYH<8UtiC<(z2z-dhu
+W<JZh2`jCR*)HaDi1W*OC&wdR>tw$xT>7<8uNQs;H+~@(vPT*ajzzwofFBk`0Ewlx63c2J*$pesB$sq=;A85f$#~f8=KMBxRs1$A$J{9%Oxp~`(CotTxx%*Rp(Q);m%LVe9JB*nqY>)k
+{z5S{EuRBuK518!PdsXhK%Hzi)ufukcm;2RPg2Fo73>o!k5&Z@8FPEZE;J)QEjP#~K^N1C=YAx2<foT^%~<^tOV*CUxy?@+veZzDT^<8W%_tplp7Nw+SyvXi&!4bLyUc5kEE(|7E)<C_
+)vgi~<8~lt2##^$-+H~}W}<J5_d)HnS2J9IkuBu(B!u-I@r)8X_~M{it$<t&Yfs33ZeHbd;ptu9#Tu80=d<fT-9N&N*G`Fs3~(S^t2G_GP<Vf8<l4Hu);sl3U*S+&jJkbIQ2qT5eRgbL
+1eX>S(+3DmBg1x2=_Vkad?k23t>JO=^e|LlZa%~w4Uwju@*A|g-A53Rjtnw5ya+|t$|2`0o2mYk{oHlifrsQG9T1F(V_~Se;9gA51!E|lqkCPJVu!bY=|w%4C`=Hznh~@X;2Xl@*Hbtu
+c?1OX1w5CjJJvhR$~h&Obv~J+L1Fb@Q&NK_TE^Jn6*UEYhebHN_)KX(#m&Tmx7zI2+wrRp!v~{^<}l6sX9)7am6j@t;&3uu2F2e5;r!rkw!P#XdoGJu7@=ZCDLyWxpXQ%Zs@VP4=bvJ8
+1!W$1Un$k>QCkF!<D^Ck-XK8}k_1xF8$!L*0LbI3yz2tJbWD<&^VG00g%TTP7jntZ$D7=e;O0<8p1N@VH1w3n?EPm$PpPx$FZ@qh`M*s_<?&qSPcu$`rrobIPO-`TI-ZJB`V@WOEhU_Q
+oLIt?SBzs4%k1=`WFq&!sU(0V+Kp0}Y)??yozM5CF&Ef>!pFN{o|}R%=Ac;`p#u1ks~N^(o}UJre!FRb{a}=W$4hX?uhs>Rr3lCg2fOd1k8BrSuO@1=v`8Ca&z!Ia$_!24dEj^itruv8
+W|m_GB*erqozHmd85$6bEnRp}3?mfSZzscX?QA>-_4EI%Q$J$20hT)0cxwcLCcI7RpAIqQV+j~dedVq27|6gZbc)Z=MBGTXVIh7`P@II60CsOi`4Cg?r%l<;9AfIS7<`B+`g5LH$%d1>
+8fllIKKqqoxcG1`rZh{o8(zKiP91j?|4R!ii9}tNSFcTgH@=Ez|M^;mCm)>fvDmZHXIRImd_xjMJNO%CBM&Apmf6^p{71GMdeq7NNqKUbU&w_MV+`wT#M1oS1j9UQU|-lp`P3dhG|lU<
+!z&vfJ?W(;U~Neb-1)2}5)CGEAiujRTAKp;IvXAh;usqd4Ed$ExDcNRj@~E=qRNk#hM1<C;f6WH6#1ObiN@AZQ^0;1Vk&;`^x{qK9G97oFYpwl*`LVu#*9aF%s$2_?>3DD<m8COg*qlH
+nS&lc09uH;{cXJTX-DTq2qnlK+aB0&AV%|Y0c9MmfKc9jm_)A=4-&}Y9%6drjuQ{!0EQO%HUXoT_mDoIgrPZ77^hzV7#LypxQJw05g<qFU&DbnV~lU@sIfAru98EEC36VoZCS+5YXUJi
+2|K4mA4La+a=&Jky1n1K;LV;BRi0r^x`7vJxLt-cp6PmXssJj&YoLN+7l+^?*a!*exIR;V78=M9UC4r$$=NV6RhUd)GeDiy>K&9j?7Ao=8D0N_n{!h^_GFq;f(Rcll(Y{@zIeK&vvlmk
+>um+vV2&T`%%^R(Ko|jMPO^k{%1vG{zZM1>f9B8^d9jFcGS{<?geL%*$%dRB)PmwdD%OQ!xNU{EHT-7Y96XS(xub6Xee_ejhT`a+3eTLfdk&mn<HYo_3aCa!0UX$1uXT^|xXld5;gmJT
+w$<=E9DNO7xkv-gy%ma_5);rceeQvoGkj_KGoxX=Z@jA!naY%b&gtrMQNt`S2|bE<jI<F)?%X@#llPgQFeJZwX*4K25jq3puzvzce@~z|UFgOgAlCZ_BD*Hd4yWlKys6P+xW8tMejf<q
+;WPZML;o@Y4Zx-O8dPTlY~58T%o>SW%MZLk3oHR9*u@6!?M)J&CNpo~bXX$mbZ^%eo`{GP7Gd#GDvg&6qNg&*(H(|8o85X47cWVi6e-$JkE%3dY1(c9-k1qbX;yh@wUHIebZH?{yeq}R
+2U(W)1($hQVvvbsHjr2BB$RTx1==LOFmj~kuUnALN@gF(WA<=tj-*UW=eyydp5OG5QivB73#QnI4q`*ktQ>h3WM_5)&P_#TUc)yBRa1Cotm&Ab)*yA)B+P<!LlZ1DzzYzcVd;xW0#9mz
+^<@_-2Ie!^G_UPKG|rZiPC!jhCl6?nq=3zA55GKgVBHgU(ajCSKe+z~A~}&L<IWuBcPj<2z=0dqd9lN_kTv<s&aocd_iLh37qy|w<J<`^LVEv@W#z-L0<L&tjk58=SlgfdWs#H98B|*-
+4~yKc@XDtc-T>wP-Of8k*OCtymw`jf=Ompi?YhCDeIx%Dcdl_sBr!vUYYGx3BWPX~pOPQ+QCZ8^C{TCc`*32v+r0RXCT>_M(@&Em@xqcVmbJ%`=k0W-rpem5DrklD21{q6HFD`l<g*RQ
+F=DZ}Eq}c_gKuF*3#UXEPyK(BcHUmibp}tb1PlY)0>X%AX{4rOTWCaDIe$jUu*&gO0<}__W0Wd{d}@$hLf@t><n;aql!Rr0fW$#LR8wLd)&lRk#5prG+n&$$;TQVc4g7R}pJ^E2_x8<w
+O&Y;VMuY^43+*%uDh#yYJBoSAyahBEp@4)P-@hd-C(BFRS?Bb^Zwtj!gN5O#rKLV80optqEGkyO3;db@@Q=b&>qm2B`GuldB=d=hiV)EeH}8~KF-g9Dk8}~gF*T~kKj1|e>0-+vzq#~O
+j!Ez$uD3N}Bk*K_job}Oj#Q3$HS4!+<yNgXKOZ#8`|xXtrpx#m<tg0vql@AX!7R<Ao?Ur@i^$>|Jiz!*0*O43FgeQQ15fWbn?4S2ZQxC4t`V*-sKlp3kxX^(l*&9$rs+)<HuX}$YY^8s
+U;2d}3a8N!biHES&FVy8{xz#pH0QootJv!PRGH!^BAIg_N)2%bM*OB+bnviD5RO(0?Hs9@pKv-*{UfMEopPVV4v7}Vv9!<JDB@9)RR!|xF5C(tYoLW1{o|L9!|qrEBYB2q-NbC*gAQyU
+d(I>lupMaj))gV<Zo|g!K+lz5;g~8%+nL{0S*@HsAV@_A2Bm$pWUL1qAch9hrdIKyI-HXYOiN2f7q%dYyO1Hy<EH`qVvPPp(L$3_Lb*}|jzWL-@(Ag5s;{4nFL%<+F%-oY`bKye6;*M*
+)ZpJ-Q~HHQ17M`My8yq4yYLr7Kew^+>&h>&5`H5}-xyeQm8DOtnsLLQDEN)&W=v{S&b_25NRs3Y&IrZKvhMutwwarz_g@DU&QUKuf`1IG%{UMtO-dSw)G3EJq*DpRP?neC#sqsvg>hiB
+9A5Pu;eT)Ms@u34x84-t2TkFm(pD-nB&|;VD``m5W2E1aG2Y3%qn2q~>H@sJQeAB$rAwnSQjKJsE-U`^Dp5W#^M21>{|`4!IHEW~d><Ln<Y<rs*NzveV#JlH>7GVy<1{Ri;?vY%fO+K&
+)ii1+RRK<T(pN!!%&OVKpwL3sQc+^N)0w&bk#cspE~dk8t2Qe2z6A{B`#UQ;oDcBM-34}41_Kja0&q_spUCZqWb%<B?0E}_p_q>2XwX4$-+uQ4bj}H&Aktl(=@PmfkI{kfYIy>&sB3_;
+J1*T@b0`27f*SlA7>8u4bm|)|*HH<y*An<{{v)1e7i+`Q@ZLp@F0|m+Y`|$#d{zUuqrV?Z%R-F@AOQItO%%F&!0v+VgL%cwt3OGF%=*(lGNHKK-8@Y1{ZOeOxzQN60pB3)8l$6PP|2RI
+N@;`ULYaf0<}m>$KV@&Do@#WD0Xq0^cnv^>Rm8JRkl)n`2#4jIZA9uiEX`S<VN-a!-ipN>?`{APj@865)ek}7k4ndIw5l${J}oGj&B~91T0T)4OK{wCKY}fL+K8ll6URplWPaFa(?s$}
+QF#Sl)fRlh+U|A0&;xFvID6V+3B5+)*2(i^h%;fmc|P2S&s}opE2@dZGL8V=^LpZ)VHmlcI8NIEqFNkd_g>dR&owKL>++j;?j~V=yE?(kq55t9Y?8Xo3B>9;4pIUi>qvLIk`bXy8qQUd
+(I5YeBwi9=D4(olx`vsAl0;08*>~UwPn#&q6E3JEfD=clI-$}abeP6p;UzxgkIzTB{(=YJsD}|_rawPwzbk-BnZ&Z_1f1yQJU)te8djCU`^wfhqC)ABq@%f;!aj0MYQUK|wrEJ4Z>QUU
+9~$v{H|O#v&E_+!G=hZqs;D4N=ABf-h=g~@_>m+hU2w14<ZTd~lhbQ$=?y$JY~-2<#gYG$sadzgeG&3w;!8NI_|h|g4*_I9gR>>)KC6j~(xKRYM6;1a)p*!~Fzk2ri$-0fJD|yGU#(r`
+${)AVvHxoP!Ex*_{4te(#~-jkaHzlWhm#i@@j7*iy;DsoUTj12=5EvTC~Rb2yweu$Mp6ntO-}V+11RLXfKRtPP&XOf)Ql%~`02h|ytuY^O@vP@XhcUm-wkS&MWX9Sg${)*DaBasuEdQm
+E_1xdyh;~{@P1po?df{M*U5q)@||GUl_b^;@KM!C<{9XBI$aa%{EFSXyK=Qt(P8CDd6Of6l4#nohU&$Pz5>p~_>2vwohJCeI@-RvKHg296uw_z$Gadgc0jC)Lp;JDzHb89oF}}My}wYR
+q4OtR41~GoIr=yZ+~yPm_}CJjO$<S3f<}so1!hiwr5LzpP7F7t$*y#NB3%<pvpH!hDh0Sv`W*Cez0GhHP8(AHwPT!~ZK#|du+0o_0#Uv25s@+XgClQB=Li_v6lKPEx8OCaUH^3$x!Lvk
+%ebjoPmM&?lm%of0&Z#62F6mI_Ft4pE#c8Eiw*|<_!K<47?G+6%rYJxN97z#kxgD3M3o0Te@dx9v(iVPpsSl=u%uIYq?z*h7>B;z-e^`1VcEl&V$;0X!7LgoVic3n)lR%HkOy(8)gyku
+%mI!56rxxVa5p{DeQ)Uf=CuWn{Q5K%hksn~3WbL9VBOcjd?vg!rV%q@Yg#Ae=4oyu!mTpB5D-A=k)}K1Nycf*X!4(F+$6e(e!h0F@qI!HRLjAs2S$BD0a+?xP-1FG!by`knk7k5G(3nN
+^PVp<RjkrR0p@L21VkvnODY*KgS~{vV~%4f?WCNs7B!B>dWcw0rnof*-@3HObIKW-5&EV9zSj}LC(pOB%*|gNYcrIM;Zsn2nb0#KQyQ{LhQTwP_4ia9id53cL;&TsPxx;YJ}eTAMNnOh
+3sfSEUK_t)8+-e!^lzwPKIu|o__tJm{*8yCFvx(3kQpC=uBLT62_XJkGZL#!I%w*m1nlwOYC4Nsm(2Z2qUr5nGWwM3EFN4~nK~uKPXFc&4!YnG1@tX3Gd8_t2<4$vw+L98ca8Cj&XyF2
+7x=$%{`?vU`EBw&0C}&^q#5-Bm2kvw7SoFkI?dd2J!+F8qj&%&8%h+0hLh`I@L;MCX2c7?XE=Q{N=l1PJ-9pJttr~bi3L3`AbG7PB#onYO7^zEV<DOOe9t>9E&^5bcnncAV|LKnfKZ>G
+^8nuysa!s~f5K7nfXFj1V%i9?jmMd;q|s@5Q${Csi6vXr;Mo^fg~Fz|m7=YKu8Z}@EKvF41MSzt3|FzCX%U=ln0|f`3Ww~J#m6r(Jz7yqa?D+8(=l}m@c`ya#0%ipB3?q1_cGt9+N4Si
+ucx!EBjx!el9Nk($veF0QXBKeIZE)MQ%4u>Aw!XMM#b|+0c~XZ>Gv6r?E9obGibV2XW($#C**J|<LG=zV-e9bx+y5@nU0q+LcL&Ix>bzU#;G6(hXBW^2wP5%?FHa5svTcSgsHlPn4>8!
+Rpc=~>6T~a1U_DrR~z$7E%{ho#!&#b_#M25naSwcSv5*Ydz`zCAMboZU0~Gtyja}*Xw}r(G(wCr#h7}GA<`&dhT@s#-D{fIk^m}BZ4@}~8!PETMfs+~-To!o?)F_T@&%v>E0)gKX^8iZ
+Pram{;5Cyp@hq@mxB^_M6$rufjb<i_Ug-zfcHlb!C+2>D>_1m$pd+3{IA%)o7U{OVh_uWNBHo}fZZqMdvAy1X!J0hdKyZgz+f5t6%?P(N+!#?c%GEM(<H79<H$mJ=@j6p(GPqUYhKJjx
+n42c9nH{cy=>612?@u=zU+2<K>D~*voQg)C%9+GVMqKnW7N%y58o<Xr4rvy${CahYkDB)wQtrijxg}se2!hj=h(Bo8bnYgH<NkRJmL5e_X#ez4bXVf-QC(@L9^c6i6$k65HaV!woqxx;
+Z0tZ+N8B?1>fNA5&;3+E;W~GDJ7}GALFcs$ymxeAIraRfGVuFK@qgh@Mkjnx`EE4hS7EO3RUU$sr6pb}i-$@jy6{AQ3aw5VY;MPc_dukm^cEv%9t1TTLMLE-Pa^$Dof}|qsv;(RpRhq=
+z{_^A*c5Q+_6R2UI74OdN=3csYj;rlx2QT7)X&{8#@~?*eVoU$%t|@z0eMt110zml^_0N=s+sp(#;(r4{3pS8558z~H+9kb+o_A3mvC?#A9+dxK~H$GN;QJze%5IxH&7*C+S2WvW~DF)
+x6?(HYm{4{`;Pm<!s+t7yq+UK;_m|&-F$-LZzeA8R(FFIJ--fG97}5N6^r!N*hTCH40OK0`QD9L{5Fu!Y^SC|M4D5GLF`Q=lYi;)^8R?%iNLkm6>{M?Px}*?rG8)PF;e1hpGUeI3Nwf6
+Tt1K;;P5C5w(WG4Sk|I~2|T>P^A0{rY6`i?E>8Kq$#mP8^iI9<3MUL0y7<`jM&j9_YTBRS&F#Mp<nx+h<T2bdM4`nq{{)B$%983LT*09>=_=B5gs2G%lVTH74y+(-;zdjn4uQAf2GBWw
+KEqQw8Wt2bu`S0B574qoOdPxeGh6NG19s5SI#E`Z{5_DBQWZ!49;nm|{lYE<Z7HXYsH6;V;B~KsY&9278sFfB_D4yGZXP4$#Dgo6sb6xDL_aBzb8{W`Ho7*D-H*TE4j5MWVUYX;04ds+
+b1$B=E*>H?z$hsXNOlt-SSt3;d`ZXVnrvBXx0Z?~5A0Idm#1<3M<)h80XDY5T`8X)tifY9QnA$H<8Ce=v@77Ni*f2GMt{utZEWK2PRWFTcXx_&8)UipJ!Et?6riQNA6XgF!Q{mtK~FR`
+dI9HL3@h>a^VkuM+r6Mjz(9749ah6T!JuAHpJYo2xAu5wPVCj|U`!#63Tb;ixqcf@Jx#Z9VdX;wabg^0bB#)Bi}}kW99pH0$$|r=U6f?9B5Rtj`Hs^O`#7Tm?~Hm$d>fI-+uXlIOYnTv
+VZN>F=rkpz%G|mEa(9d3Jb6h5&*h<;*I~XloGxM=T+}0V6o9y6kMR2t#Bws8@VGq1>d`x((*)X-ZSalD1{LXvi<>)L$beeY6o9s;07|KB79HPBMRecK-eP826o-n?n5IZPl}u*4`gknJ
+jy`#l4{%B^eG)A=mQ9LeDYt6pyyslCuWDMj-^b+yxO{;`_DnDdB1ku&aUg<Higi#AB$g)fbRNPaxp3;q7Ktj>EggZ}NhXwvC3ZLY(0xC{=gMhh=&O~j3!vy~Vi9Yhu2iY2n2mIe@tsbk
+Tu>4i6?9{_pg_^Ep7t1Tj6<z;GTTd)Ho<csR`y&LtG%c^+5qi5zjoMrKXn4V6=<+{&Xa^yj#kKNHC~$m;$!D=HqF;aM`A6_sqgo#U2X-Iz#C)Qf>ndF8_FV=ADnevuVV&WOM&wc-r^lk
+Ei87>_zWCAeuBGCcViCkj|>~@$vL9&(>OqmS3dr0iV$1`DG5fZh&=?AH*C}o;O*BDj7;J4Y<-?Z74};XKI#oit^p|zdQsH#D{R>;(agXxz*6+7<PI>y@&pHOYrrADCaDk&=M9#5B^#az
+E;6Dd<p&+v=OR_CCrkwU5*XI?U;FOfZcR#8G%5HwniTUn*C>~d#j@bGWtZQo0aq~^^!rb{+w3i~!$%8?K|P`bz=rl^UJ<eT8c|3M-tMpWa~%xsr3?f(ZprRZJMT|LiPXDJb3>7C4I&g#
+hLZvgXoO@85Z#DSoHBpmkKaoEIjihD-GSTxX?Z9<1}<bh@5T^%?penDBY3l&WH$NbFWd<y_8`t6rr;HK#IqDz;)=V;D~9okCeqYn>7i5x^yzRC=7d!S56CTHY%%oVLq931%UfhY$|IO<
+eaEnzf-wymwcem4308_n^rxX~GI1rVJz0K8*+s>=M1-prsS6Pw8pMYVFog>bh<>zy?zW&fPswSy6gP6SQ)5+;RPXU_%AoI#23N*WylxtmR1E;hHy{5gA9$(j8DRL`K*9TwTV6N6sf+ya
+$uzz5&=7EM)TVgBX;iH_*hx@{?L!OOT*4d1)6aU}=w!x|OX9tW<pCd5K7j#Y8<O6Rm@P#qKxA%@c2Z}8cG~-7<oX9wJXiG;iNjSg#{$UX_Teg&wiFj~OckP>2&R0iSt|+9RkT44P_nL4
+9eglf4gx(L_{UA%m&%>sBmIoBoWwbh^4+{Z_Z=m!x{N5H1l|Yx+*0o4<l^$2Ve!sU!(w?WR$khvPy(YpO$519+81Kp7OjoMmo`VzObaC8<~t-=r&Uq|>_5_F`?K6`E^st*5v|+ZNWh=1
+ykGo{m5+r#{ic<_c3X^lg>5eKFrJIsLZgdTUW#C3CXfE@3r1$*Klcqfd`YEuIEoP<ccYBzd5GTAScx5k4;CMJ>f$^Wn_~^8^oy0>{<*D0hdMV;@Aq=y)Rw)`Q39;;?nzcM@6L^8eXn;(
+jr2}kO$CVVtLO6N`H|a2+>cP$ylr_Rsq)eUrWqxjyvozvc*2n6OB?nxN}CAmik*?T7&31<fs2DfDoX8FI=SUUNXz}~Ir-=ho-3s)c^MQ6=ivqlRs7Db(I{2QPT{;4_HEGLe+7_W#$JAh
+nKz6sRiwGC*HVbxZ35kGs-KU~@Bm*`P(Ul{GYVEjO6R<kQ?{=@P19aNV!@ZNBdM`lX=3FD0I7_zAkf+lm&Abs9t3G^4&?9*=qg*v>5}ol`IC5YZYgpdUZY;Y=1pe6Q}tha2U;{nTiRuG
+zov;@QLIYx1&mwbL_shtp)+Wl1(w&;@#>y1T_KB^xiu3$R}2F*Gz!W>KcZQSph3>Ucgs<mR1@Cl8`n1J{k1dpYfK*>o<bMV@V&!6yV@x?!q)u939t88K`d!NpUzT31#zyEcKlDihBN|9
+n<<lly?$+-0@hi}Y@3fQS!LFHJ?FA<?W=wF@J&UM#<{^ghjoN=UUB|j@BPn_6f3xme_usXl^m*EP3ty-k$8@|bf!-|SdG4uOY*uWuIjD^`6G9;_uStHfBAUe>vb^Atx_lJwiD@wvBU?h
+`r|^$EX0x$pCqz4q2QhD6{?CQWluYXcK*Ot*Z|(j)Cw3qcLF|G8HZH7&^4s9S5M_=ak?~DNcPC7e&P9&nv5O;L5dI1R3hG-L<N~V_l}ALL(^Z=_HbCq*R(yq36-L+ji9)C&CRhhLc<^b
+PkG<jl*-m^{ad&wrBI$~G86`qC?Y|ULe&)!1tbUp258{7-#NzWhBoZ8_j7J|pQ`sumwSs%_gZt!JjW==8)uP^y-LA&o@=>icqO+!9>Ewd#GhYXc?KWl9F}&$s)KL#adje#Jd$AQ<^I|?
+i$0x+#t59qKWh)+K!2PN-O*cnE-xHf+IxB(){>VyZJ@eM(%y^YhnCFQ^xib@uQlD*4<#+|TDfq|lcl0qLhlufPmuG<>>-1ld^M)hWGSJ19@(=hN;pwQu6b-0_&&_)u64Kk3Wd2oI0X=B
+8E~jG@v`0mkDZJ0$zvy1h;f$evFoV6>i!-5jb#dba9Sg6;S=d|NCm+x5x<*_3Mk#8aNkYIfpw$3#~F~Y)pmWbetJj8RMoavxau#q@<FwKx4tTN8Xv39+UUHTf9e7G?}?UJ%XI9MXa!2Y
+7p;^Mt$NvI`yyIKTL)|uVab7xqX2$5uZhVdqfG(WK8;YfEMfKanKn3iiE0HW(hT6sQ?RXU!P6`_dR8b)1E^Kh*`TUu4ztVFne4!9H?+PB=4HEY=hhC+ukD$g*r&$NO2jC}tFF!~*|<<r
+qQ%#lQ+p~Mqn3UInxD|Np<FjrsNz=jS|^5^35~#@Y}&=hXYrHbqrNN!>F6Ob=0!zbGkPWZT9#%9E!iUmtpHa@k+mK)ZEV+E7zu-e-3-=SH%QhM1yIDrbe8IiK(^$&c7BZW!z8u@z|0mC
+&u_uRGxOvB0)SW8f`Iqa+JJ7=qq?tU=~pT>f|tCw-5t+pV38!LGct!Yj(mE_LUFS;4lXJ7^F?6+i+AkR^>Wru6aZsMzx~<hci(oXV^5kV1jYx{&lhYv+9K~aY&+x+OQ*B3<}dZ0H`sQ=
+%&=xlps~QkiBI`w<lTx8wMDf<WR1=nD^v_0M4L{+Gd<z7i|gTDzl#mJ6)*Uqef@CSv7f{emk&j<`k;XR70vFaTnPr?a$3OQ1KeNJt$DrKYt5^LpEP$TC(){XaQpj#&miHQ0ZJPIZteZQ
+S+2x_Oy}96y8IzBUC+RvYd%jK_dkKqDdn>Tp>tass62iHWj7YC<`*B;oy5UfYXze5V!<nlJpCjpJ(ayHPd{$-#By(?&-WirR8^M@bD#gr(E0{4UD%3D7gmj0`fTpIC;qHw*t0JTii%bL
+%AW{yS`A0kVQ1_X%O}>ZEkK=W$M_CV*YKgGV`9t$j4SuX^pP>^RFcr(aqagPC%5R_X8+Ei8azm*uL@j2TlsLvcoBT^qar5=*taatwkolYfnz0pf1#G*U6_c+U5*)LAZDELSvWQUg<Sc5
+m!Yxc_)3Yj*BIv7iK&4H-sS2f^v(_hHGHA6`x3&5KZpJecWk02D<sa*JiVmz!8nsUCZ>m~zo~Aou!<m<ANtirVYE)qXP{5T5baGKPyEVDJ9g)OZTp>-?&E6ZykExluOpVr`6N1S#~QX*
+z&^!^G=e|lUCv0tjGF?8BD7S1`&wj(+|sjXFV}r_d&xX!E@II{<@iirCSGocs>s#jNH(jpa_3!yfX>_BywT>eg|qWp!PewNsq76J62JwvMl42h)U|@cL01sl?|@|Wiqdn6nL>B2xq9X=
+7Ke^<hs_LXCS{uTtJYXxJA(@IBc7>6UeoBzA!v*3Ztb`~18jOdcK*0GLXrH60-Nb**&^dY5x@PhsN95`zi{Vs3H)LxLUI_eD~P-7aJZ|Q^dH1^f}{);+ii9<7_*~JBze%|FYY{r;;lQ^
+3a2?xE<y8y>TYQ)9C;f77ho%z@-kJTzU;_D&Tlcpy2o`v=-?Dvwtp!vW6MxWq6J?R>C|;iYo%y?(78j@FLwMXGe*JUK+$>i@K?BZq0Qtc;AKDtLnMG<Z93;bE+BxiCa3p1sXuc((v5lh
+ip@$%Rip~Ip7s<Yv!Ywk0&X>341!`~uyjLotB}0i@v2%~K#(sEk83ybZjqF(R|jsCYonrv-d@@d!MsoI^427u8i)Xr`g&o1m%liB_Y7lmQQ*bKiO77hM~qpU=jm(=1op5zRrgXtzUu^8
+K>hLc^bLF(I}#3GohpJmgPc2|McnZtrzrAZ2hEKPTi;2`(6D#fIe@-|thjepPC<82Rjj^R1tYt#w@HF;YV)G+&FZlo#<|>>cRL_680>Ix-ktXsJ?%oPGLa`gjOx?SszWL;@}@K8gkKzQ
+{vsoLk?bz)Q(sRJkl@4WE~$&GL;laXGXJmegwM4V^+#q;cBYv2np0Z)-&q}vhviJ1IPRiQrn0t3c^yeyo7eSe+N;TGmXFC>rXI1F9cha_?~Vpa2Hy{~j@Q_`fI-C(Zf4boPwx_Ejd^3?
+lcUhkcxUkyf};QAC(y2c!O1i6(!{bUR;CR|l^P0;_n(K_=|iG%aX+d~9WK`})DD$*jwxVjB0Ic_bqz%9W=>Z?dHM6Iu1^w|k(ieM2u1VGN5A|0HJtPe2X_w!*o^T-zXi)vJd<pkQ9Uz6
+f6TEPT(ugp-v-n1fA-;qUrqe|h`yl!HHNN#bmzbSumvm+jy~clC~}j2D3)s-PxQG2V*Omd>y$&ff8Ni<E^hR|sh2oi*JzKhfaitCj(GrVW{+2K1mWyqnz*nl+QgHAZrxqx>RTi|;`F({
+eD!y~DPPzE>-|Wr${>eTW3#QiQ#N@{BNYyHe`#1pdHdY_v)aC;8(sZbsJ3VPS^F~1-i1w{`z`;BT`c^w4b!Tn>70SJ6=u)t|J*xncoRUD(jtQ>`AOs(rd`!+A70JgS%4N9m}t>Ls?i0#
+L6B@kWD6uJv~7Jee{CGv(m{P~OP1QP-h0I#zY7+$Vxd+OFTq!6Co-<QxY{c(dfVfo1mAPx`f06qTmRU*1GP?UneL8jvE1Np-<>~u8H+~0L;*JLGF<%nWtd!GnZcm)(W$TQypd!uQ&fBl
+q-O#03Db-8?G!*7h-bv0<)VrmQQHFYd9^PMaa;=^*#M)pVN95uA1~De?3pt~rVQ|HEIy*~=mq4rQ!qGh$O6L&2ee5N`hxibK%5hYhvRIl3KIYZhAqXZea<cY{#Ic3j4#mHb_B5gw$YA&
+oI`G8lmC0{wM{-R&t^`*^L4Mm(gIt&P=p7HN>zm|0XVnX+~(<*-nHax?@jSAFc(5bX*6|`@zXQBcLdc7f%cPgW2$V33^=DIhyjmz$^|^9Lt~VHHX8^z;2fpRCa@5o_fsT+z~Ln4Hqd+G
+PFyCqT$(L?$b3xwD**g#LH!7P_f4!pC@-&Sx6^^eWw>>NIiHldJhRXJi5P}RRl_(DP{?7lx$qZkECacL_`PVe4`mg(rSX&czgu;Y&n->Pb9KK{6Vm3(Wq6ty*2}l`wM~0_bdGxnK!&{3
+IYfmEd~mVH;)+x#oEEr0|4#y}7FuC6!K-UJri#Q`6grqhwFAyr5QmufIto0#nC!%~z`jdfIN}H9*z<)PS6$o$t-X(kCe5P`QLZfxk8+P-l39r{^>s6~-L+Gk%lR=eN#IAv5c%AoU&Kvp
+NkdMjo~0?kaqjYZ+kk2k5!szEA1k&I^SD@eK{iyP{?BlSmiOOm^Y1QV_qAVNhPCw2pdpeF1%Gk<Re&Hnsb;B?`z$-ZzQ{p{zoE#ugm#?({r~YxKtzZdex)MI0uGb~7ts5o_69!&gD?z2
+5aEG?`{IzjOd_6$8y?WxS!1zR3AzibcG|$V;)OlkbksS-7WNmQXj6)#IlDK{8v*X~@yOW2$^1~9==ntU|4B}HxBmh6cYr_3fo5xp`TQa@^(#pn$?3=}q<Gw^a(A9Ak8JD5=b`AChb)<&
+=q4Ym4?Q6LaZZhZ<D!}Sgca!Z{2=aM5G8-Ow0Ze_p!3Fsr<&@POf1I8Q{2$Lyl`1~QT$!F5aJ8V$NV7`v?8HHn8FKHKQBb`;)N=dV$9}vkXTTe8Vo#g*@6iEywgf)LfH_|15NO}sFl33
+N2ZNKdmx|(Qg1K%+;#fCOy2nSXjj`I*HbdnJD;AAw+_8HccQx;2g<x>9izG;1(C~8_S`M@WqiED#EES8dsRY%I}kMw=b*}~P)hFB*Q*!U^O)%Uaq`o4FP_Kskv-yw<YueG-2C(n1<x6X
+H9)pLKa0lo#UWc(36W~<bog_hjP>o^ACZtk&u3Q_guR`3i;s9GQu3l>;~AvND^O%#fkk|5^87uEGjxb~#Iwp2VoK-cjZZ5NIzKoX9QD(8o|{}jR<7t@#$2<JVkAIHOI9QwFv)^6C)f3H
+?REz?=O$|s!BNbp-4ot+;qk+>a7^roSU`Bz9qNoH@dPLrk5feQH_hhl7J?A2s4CJb90>)2o=MxDKRKq&=g;}j6yT}E9V(m*m*M3TNC15nP(q(sX|>!G1Zqt%AKi%ym-lz)r?o@2ef*Ga
+t$zN9O@FK1?nWldmOax84eAYh`@U{u&A#9jdj3VcLV_~7o`#ziynsQTmrl4B^HMW=uzqk~a}bf1!(^JjU9<g8p+J~}bY3=vtL`Qw9;n_Kl^ORF=Zkm{%)8JVF{(dmv;|Y*qB6cf7c$NW
+{tmj(f<_qrZ93c6`vP4U{SuZLqb|q4T-U$DGRy}#uBmvpfI(yM#sF9s9)t1|FgwEJpYm`NK%|A=uysb?6-yOW19b9^PrM)hjEgIt#bt>=wQ4IB;3Rdc8uf73`M%m0Si^u-$9w+rG5!`+
+iR4Sd#||LTapgMFkwLh?C;oV2f3&=)7W21t=e+@F3^hxJAVog_jSXG<%(z3ej>O~vSLRib5&>ESth`wxMEHs+DZvpY=s@KcgTNgriwVqVG&tnQf?&SJ-=P{Rcs&htd1r(>QmBT=&nl2Z
+;DV5Z6OQw{!HOOm`sAy_HiN$v6IaF1N<lQCbsaP)3op?~Fjk+}_gXinjd>$7>D1bLC`)=m7q>@KTf<)SETOfMM^DeK)iM^i%lbnf17{|vwSDd!z`z063%;TqE#UB^kW0Uh1VT@M^SRf@
+p?$}JK0TQFGM8c5{hh~PNMi5<8|p*OO#UVs(x&$*J>qdXvi;0>uPExm;p3N!GZC*SP=J?4<@R8mo`fW{I6p`5`h=Mtg)(IxIZ+Ow_a>$jp-;8WDc76jMk3^qf+Ln&UslNYMhR6ghTl;Q
+6JJmbKjDsf6+Ve6=bD0=l#_u0J=r5Op9mm>R|13OgT~Z7&WJiZnpY#Dr^H0p&?)gO4+?l=?-l1PcnERlK6zLb`>Ghe5~HYgsHJFBFBGxX;nBgfBL9YYffw8m+c9{63`gNSws9r~OsR7=
+o=HVw%28DqdB>(_P1lkuWH{rK=QDzAb(-D>UuN)(M@z>B$^s?b=Xu4B3t?3lrA8$y{vEN+V`4tY*U~wLI!_Uzip~go4izI%W|l~`<DE*#Gko;gwdqUu9*~w5G0dY`M9b&NNn8b0a8mX2
+<JE9e+xDh(b1XN_R&v$MFgOIwVe%YtY5^`%kzN5{J!fPX<vg@XWf-i!jdNnlaeN%8_e(G++hk)-Q>xJr#J5-x3%Fsxn&Ni<rG<@Ht7y=<_Ma7@nz8DNQ84V~`g2b(j+ctIBDKAkR_NNa
+#HnwIznxQbNxq0S5j8(a%w0y=D*U!mR2l%i96Drr{QHNYYt<-}ac31$VLu5n+bntx^5NB}UiHUXA%JP5y_;tyPNoYh?on`Y05>$}{C@>&7*MJj#_RSItRclxV<11J9D+=3h{9k|e&L-;
+fTGR#xx?ISnq8j1Ca|B22fT*PZZp}jy-RpAMX}5;`yhragKbeK6CY}sQP!zcO$r8Gkrv9bbl?e1L``Ji2ws0c%|{I^@?zmw{J8T2f5LryAS-vPgRXLCnaQ{{I;%<+6x`)hOKe}^E36?b
+rUlmUOJ2#yK~CfPCZ%y{Br-UvI2k&bp#)CgM9f#Vui^?AC<YCT62M!0%4~~CxfOdy&c-G;IF{owNyz_=#N`Kp_A+}s9sJ3yL?YgP|5R%;uaw%rfB*1)zwgRmDo(@{-~EPs(LGZ|<U&T4
+=zyRb%gez1V(Co`?3_tOa-fM5R54Qro+a~2hKM7j#FvEZ^Zi&K!mAPE%f4YFY#JvB%c4RlL}c0)obVg`Ptcf}QYVQ|ObJ(Z3}AG|5VFM7kP#o%mbg8`pzih`)U;&ggnXSJ@IAfEaH%4i
+aZ`6^3$bk+UUkTEzU|Kk@{4W>qF;iO1t#XR?vKBam+DdKv9=$wdi6Q7sCKwRH8#88;MYhU3~uZ+s#k073w5hu9eO<dVJ6FLJpJ4pHP#YaT7U{ap>oLaR}DIu^zk*!uA9rG>U(0J+H}H|
+l0<0)m_0tq1M_oaer7-izQ`Ruu8KyD6z&>p8VUYOEPjj+c+^qF3>p5Zs0pwx9I7-4GTl@$|KPy~0}BG-r^XA-9FqM9#DhP)h6P(tGdr0qUjwnJk#||n*4{I#lB7ldKlz0mA*aON{wc;Q
+Ry#RIU>~7#y&WIVhwx)wO{0<d4)NpNM71Yz`X1<Wi~)+nMaoH0RKr)~_kALJiIzmur3PaBH~HFi9L7B(zi=ldBJh`DIoH%KLKJu<xj3Y?WtyXN1?R&+(S-Bqyc(gU5g7(3Y!Hq&+7L0B
+_N9T;=N#<Ne2^@bfK%cz)NLdjUd(4N2f#Hx5dWljfflH1tXBu4MgWCByg<m`Ao0AuJRJu8iNNp?_VHTI)hw%Dy}pk#!@}Hx8mN7t#W0phlr^%rY&OSq^DWRD-<Vh2q^PHVtoQ#1Z}sOU
+gb0B?YnbQvs}6Mf*z`Sk=twQRMSoIC0jhuwAxcSbAjEfIfDD(<sMx?KCZ8l4-|>+wqO{cGD*G&ta&-b^N~cTob5mQUyN{86?l$9#Opb%s=!23cn2cSSj@I|u*7<RZ_P^nXIwumgiFXFa
+g}g1~W7l>2)f>twd-NHjr+3pd5@#ykLjrbrEda_ELoUzYqbWwjX*-rzcumo9RP+HTuJWbHoUjRF<|?pYF9^PpvCJ0q?`IXP^yZjtqW(2IfEW^im@3DVlgjqV!n{$}!=)*4#l#W6S{N-1
+P2i<Zp5^j9+L04bspAnI8}`m1mubJ3w5Y>>cq?c9T0WeKRp`v&y|QwWcduiY>AE=VU4LAkHbo*X?-C&v5n(3jVNSV^2C`S7*<gVU`2-u6gFCNUji9QT7-p^v+B~ncd2DHc?z3i0eZjv1
+ZUb0&suqzJj9wxZ17vraftwD2Q@FC_f?d6HCRdN4*m8uQeBjN9QvPh~$L=6A7~5CyPIu|O+}3wWRa86M@I_ioG7%$QMI~a-Ys{C>69rfN7#shgs373fBH;z}pLm%iG_l<|IcZnnH@ZY{
+4Qdkaq(D}$O<~o_2zz_W*x3bUFbZ}2bZ=O3zQXvZpk7On_nP?kL<XZGR1lm9G%R?2zRyUmn&H;@*I!~giDCLKMoeZHmOrHL3dn*omd&Yr?VrQ2>c|Yk4&@XVOZzGe(~A-|!Ra#t#^f7%
+-CfH|J%@HE?27yu=y|%pWV&WgJyzSp7h!NijYQo<Eu|bhYA%Jd3~gqJgca4#YiY6j|3P#xHb47w(W$T3ThSpd0RL~Zl4b`MN*iXjMXj1i0pS&i+v5Cv)>~c^ui5bO0>)RvujaO^I)o8R
+-!cHRd3vQRZD~8U&IPpTi#xwqH0om{5U%9CpDW03)J0p>v&*yS+lj;kH_&<RYXnV-3WD8?R6t--Du9ss$PC{PHK_IiOC;KKth>ctIO4LWHQh7pv?lG;#m719`j}$booCCs9*~u2$BM&|
+JAcud(-(oAO38*LpAOdA!!CEybRA3IDm^~!FE59&7$d-DY>PZ?N6YcVmR1I*JcV$4RMsZExQX9t@4mAuW6dqqJ(LH1y^djTs*#ck%d?JYW7C^9fzmxRQ#o@RB8?|`gV_D%21OInXqaS$
+gOLGxT%H#1Pu=9W>DG@}$p!V^!cy}=iI3GiQo@@@ue^bSx5kqHy5CH|<)Q%>Y-H^f(xggRr)Xl;IKC25g=3}U)UJ>#A*`zUpjJ<na=c1W{vX_a3-HH8(+1$r|CcXlddSRJP=HVYDu^e(
+J6B0BEz%1hseLD!Chh-!@!{gtr77>zZXXrk5?yxNy8YTzDLc_LPew(VQRYNjP~4PiQMDK<6bokGPl;NCIVn&zzp(e{LIYAEmfNqMFqsJjc_e2)cP?f?A0SucQmKBu8OqW*=lifOi($Vx
+_eI|4u_&rwTp&t6ik)R6;~Hw>R>uQ4M*$=cs<LZhN0F!%dvlOsZA0Z8W*?~d&Yp@aD=`_7=|>$wn4c&I!_ayEfGTiMMIVqa29;(u+1)YtrU+#yXIB|)CZW-PO6g<fAeK)=j?CP(1-Z|f
+qY1dx+-W;hD^9qZ&;nrd@+Tz>Ibgrl2b+D`A=ls(^{<Ma)TUvA%k*;{Euq@4;G&71E$_l(i)hnl=YYe$nf^}d!=DHaPVn{#ed36$+7ID+cQI*(0<l~re9@RU_B>*EVjXzJJCQ(UIK|N9
+)HCoo*1ALum-^ea{<5%7%X!=CwcL>dGxf5_n(6P)Y|)l0e~OQcRnOV#wR8kQ%ZsA+>p-nOT^vTVzC2Lq$ur36cb?(R`B1f%WzOvrC}5rCZpGsRgU2KR++Gx0hCYS(iwj0)HM~&-tG*&7
+1=Ef6U<~}zX?ITn?t1H)BSnrzA~amc=!J`OgJyd3Qv}S}30i9Q&LO0{gruNYaM5o+#QG^D#1&}{tYSt^Tm-{}FZ;|sMy_m&TxRf^FR)pTkER;37*(i_Bt@-J2w4#_)A7|7LYR+h$d<w!
+-BE!D3wf%u1hT4vMx1_?$rlCDVg?0?y;C{lX@?w?+rH>~cZ!{Q?c~!$H9g}M^2>8KaM9#=VC~6+=H&fwzP2!aU*S5<QI`9P#BB3>-hk0KyuC{(m!x=mD-A6P6MRt%`#Z-^S1c&N4Lrc9
+53uslj-|T^<LM>NXA&7%AE%ipDCCusGo7BZ!KbQd;65KgV!$e7dxQ7QO9yFcw5ZeHG;;MW`lXw;b-RL?W!Bzwq^jHs<+>VqK-0NWc#0}%s0CG5yd`~E|L#|5%8zC3fyP+mt58K|_;#6l
+NtTV|@icxwLn={l_8kRa<+(9csYw5rDpilIdfEbRiU$Wvjj9*kjF01<hf=Ch4${H}u@)+1r3`{QbQXRtRLGM)Uw(T6aZQ)WoAMEXEzLHvFvI)?ADk|SzBgO7MP4m%e?RrcqhuG8g-;(t
+j$?8fn!jpycdpug?NoF~Z0i4QZ~Py97)#ZIP_6hF(YOT;@W*yyRp$i4l<MvM)1QE=u;~W2|KU$N+n*F-_OE}kfCK)?B40L!BGacg-o>7;C<oNB+@SCbQcRJconNDE&h+Q$`9J^gs`K+A
+-<rqc2k=1EmQGBxfSb_OkX1KNx~kMu1)#8qx_^kAM6#=;Gw$@ky62dQUhxy`avt5aSNG+o&j^BkHl_anAh@|0qI+jT<a|XEd|ah=FJtG|&3nM&9d0>jELehQmO>=K9~31#gI~_`h#tS5
+aEOcj2I>+Uj-Ny8M(<Hn-zxjPKQ-Y&FlJ*d5Yf^pne12`P_1?1<K2r}F*@gk4Pa&$*ioS!s^7~;lFNO5n13cKx=f2*{W$OppB7bZ+6-911$`FSI?-UPva+8?Y(A$zFx~O|_M|%M)L0NB
+9d=={y+p+*eEfg}O`h)RF!vTM+?5xVmF%p$yD7;&FqZ7jE0s*tApsf!sUk~)bT8S84zz)DZ93ZDSIr8jJ+>2XF^o$c=aATlBe6j&<Y$frncZZ)hr9B;+K`)mIF;(%wv=72`f>QeX>_$1
+WufW$tp#E*WZg^eUj_kmCqVQyBaTH&8m1fdxB6K{LaiH@+^Kscj}lf0?Z%2=fuNkJrj@}(mjQ}sbMqs;;I@8-yF`|kcY!{Wdd3%BCa&S7tr5vhc~cAA;7|KT<xi!~u3n-K(3q*#UXJWz
+0?M8D=RG8rCmuBW{Pbxv;a+CF{u1h$)pmUEFtY6i=+3M4(P8c*aCPUo$=>R7=ke&b`^FiBeUI$h(bF&Y?JzeE*NvOHu1}0D!vyK33sAqB6d&a)i+z3NJ`QcV_8!fJu%5wiXft2ot;+%9
+z$6P@ivS0-hB}imNG$9sfVBMSZA!#jEU34(doHpT4DgvZId+zj*I#(@?#eIC#<x?!K(*C>5qHBOu7|5y!7$X0S*lc}{w%cuwA_JVkuA7{R>U%o&wyEjk#EQ6y$-8}Xd(+RO>Q(SmF7tm
+Ug4icL7?ZyM5bqD`R6p!^ndyA|I|M%@PwvhdOa4&B=S(eb<>IjvROZJ+6jF&_n%t3K9AwUr=vHXVfX%44Wk5HS8v-5`6NUaJrSaEd|W@R=Z^-v4*|6PJR$gqE6L2vVsG@)V|n*e(4X+#
+?;59Ta`<YDVO&KYDenG+w)3DB!<T+@=y9Z}oTohLqpn5fSGsQ7@v`QiTD3X)!Z{VrzlfVpVgw6Zp~pIcZ{UVgwf>V!Yk$%Xz1-K@;mae8ir-&sh8DIn4DELOWpE%iVu+sA#f`cc)}obU
+@9qD}#R604wxZ326<xv){j<nod~hKCd;e@H@xATVIuF*{OgH*Jf00<K`P1U?D36ZkW?t9Q>45Uw4XlQEUfi0Gv>f@SkMoL=z~y|{SnTB!KMXfEMZzQDpKsbrKA|w`&h)g|(ERW^*^b+G
+GvoSlJ?PG}?HA)<^gmC6d8w(`#lhWGnJ!vcmG0WA5@lPN_;PoCF{`l{-g&O$ef_N#tt?};(ttR6?O05EFa`j!l~UA^xJilAUcbWHjzj}hs;b15d=*ztG-QHBSfja0Y#H+{MsW+dcci~X
+`VP|m_~P!tX!Ulk{OD5;&^<)WDeRB0chhou2gQgxey~QycAvdq###*iNJ_rJCj9GCvPB&97~05hQnvsU#vl3^lDeCgYe39|#r(WFVz=vUegEJ>Ig016sq!}X!PHkPGrWHFj_c0Q-Qw^#
+h5|reg0s8Y1$qWs^4|N%6pWscyh<|DBA!6+l`|P|)N=3+IELV8d>o}tkV&t%)6-sf8P@eHtl3Cz)kAMdVu~bCop~@g3#TG2t;E6Vx%doUlLHR-{PJjApI79|Z4Q1p!tvRcFSh^?dMpcL
+YA3dW{=2K0k$IT5W<R8ow#Hz{Jg#`@+X>J7Ni~g~IqehG&y0zJXyGiqYRnt1AgUKd`p>dF??c)V{c1MIK)z6JPtA;UYhgJuS{=7zm2Q8L9f;z{e3T+nck>Aai8<;RR|IwwtH4U2%J`R=
+ACd*k*XdLmsc8#Z;g6;hdlJjFPKd)bL|!7xp$?*9=*!b_5cYG}j^8_vJi}JB{#(;o9nt?189J8}c9hJ1GM)ZCp7P9Kx7<Lf>=`$0b?4<Kh93hnxg6Eu(3C_K%{-!0?mDb_(MbK%u)*Z4
+efcLo1iA*l`VgHX+wT|R`R{y)%|g89ZvFA7(}kPvcAA04*~W*!6ld%S6L;5{Va16?N<a=dJeU8_57)G2+Ja{2vz$^-&_tQ?J+2~?XgLCXo|n^iy~klx<YXS(@$r)esb^12ag&1H<yQQ6
+{%OH841W%mR0$1Vhva3|Se+MlVVS#+SC-jCBJ{XEtcEV`cM}iS@wbO0;dfODRn0$P>X!$U1q&P=P8f4`hvR9+%pXOkdATQtG5o9*b06JU?l@Iq3nNS9sDMqCWy4&H1@tgrj^c#3$dKFu
+rkNFnqO88!5$w`{WppOPP+^-HQ^1)0#n*}3kZ}L*2Epc?VoJacW7p#h1;Om4rrG3CYY6+?8np!@K1>sKfzo0@L)_?VD+|pg{QqCPz(iWI3vqYvWIN@@5YfmpoQJdiMDXBPj>+hiV-prg
+#DHbE${YC0^nGMucUyaiCkL#Ac!u$hjF_}&uAO`ux*PMeaua3ZJ+XT2B=SEUg{6Uccv<4t8gz{_lJxhQq6;5<vFy0mk}x#$BFE`C)Q;ayfFGeD6XEL|EEg|KR;@F`o0+0-L&8NflJg49
+WZYG$dv-Y>CC{YsXQ;%@%lO?!GnH8BEagsQyOwVIwUpPL5AQorjHzJl>I{*^sC4F;o_jCo875rK%wX-0WcrKSoIn2YHgCsoB7<1AzxU>kXS4Z7XQ8zt|FkFNF8c6sHmxQ7@k(Myj1E1~
+SbF52{(XXB>VfdR+_W^@m4(^A*8|Dr2%WKZ8Y$72{XWrftpCg&Ua(dkO=bpNZ918`Km9Y{q8Av^^0@_UAo_bP$cbMzm2Cwyq_%bI@>C4eN0uJ7Dm%ebjU)rF`y9w%(m)kURIS6;>#!q^
+$TUz5IYp|&*)Wc%vFIZk)u5BgDMrN?C@Mr#y`<3EoVP?&e=cgPF@Z<qM9iPd42I=9RYP;nwW(O~rEY;%GzSiTC8EXZcM+{Ge-Ke5qZ<wQU)K~-=m?NpT#S^6=4u$a%f-irh#rM7i#=2#
+YRu!CBC1Wr=~P3QM*V1*BA(Be(FIlPR^bCwkb$1hnz)<Q%=^tydY?j#21vU|K>kfN?5IDp;x1an-0LxO&CX%X7?$JM9H#9!cZUf)oV2wnU8p>0=W4_df+Jrj3*V~L7qVk0*;I|(*_S_)
+<Mz8RvOqBgtZ;)HR~C1hPNoss7S<jypWVXEL;TjoJkxH`3FG2{YMW28+)lJ1#8OQ;DjuU%M426S2@`EC8+x!FmHkppC-+CUzrF!B2;p8zRkQg7+j%$4&#|^gvq!~5Bn{Aw_KiWrrGZ<t
+!D=*%7y4vanH@y?v(nwF^ITZ;ACj+)_o{pJ=**{z(NOT@^w%HhSkN1PT28iWlO$7RBQdB*`9uSl-85;gWBM?EZxb!60l!em2zh0pmsE`xw+DNB%t$YNTF$>Ss+K44vVR<dSvDhwi)K|s
+qA0=p3`yU@JK~j@eftdW2=1)X>1#zxocc=!ykq2iwVfA5w@tM*EM7+K(}cf_X`2^gu<k3;BihM1#A-o$)FzJCCPHP`GP}QjVAJEb5zGVHTf>L-EWEcL94;J(jeXnl<hh0XQwbLDz8(LH
+_{a$gqlU3L1%a0*kCq&SWl8hPfvC~UN}E*5*V?$GCAD#`mC(i+_umf4{`*IS7R*OkQ6Oo$!+(tV_~RwM{Ez=!t^Nxn5vN4
+"""
+
+MASTER = 56.0
+_GLYPHS = None
+_GBITS = {}
+_GCACHE = {}
+
+
+def _load_font():
+    global _GLYPHS
+    if _GLYPHS is None:
+        cleaned = ''.join(FONT_BLOB.split()).encode('ascii')
+        _GLYPHS = json.loads(zlib.decompress(base64.b85decode(cleaned)))
+
+
+def _glyph_bits(font, ch):
+    """(width, height, y0-above-baseline, advance, packed-bit bytes)."""
     key = (font, ch)
-    got = _SAT.get(key)
-    if got is not None:
-        return got
-    data = _fonts()["glyphs"][font]
-    g = data.get(ch)
-    if g is None:
-        res = (32, 0, 0, 0, 0, None)
-        _SAT[key] = res
-        return res
-    adv, x0, y0, w, h, b64 = g
-    raw = base64.b64decode(b64) if b64 else b""
-    sat = [0] * ((h + 1) * (w + 1))
-    for y in range(h):
-        rowsum = 0
-        for x in range(w):
-            bit = (y * w + x)
-            on = (raw[bit // 8] >> (7 - bit % 8)) & 1 if bit // 8 < len(raw) else 0
-            rowsum += on
-            sat[(y + 1) * (w + 1) + (x + 1)] = sat[y * (w + 1) + (x + 1)] + rowsum
-    res = (adv, x0, y0, w, h, sat)
-    _SAT[key] = res
-    return res
+    if key in _GBITS:
+        return _GBITS[key]
+    _load_font()
+    entry = _GLYPHS[font].get(ch)
+    if entry is None:
+        entry = _GLYPHS[font].get('?')
+    w, h, y0, adv, data = entry
+    raw = base64.b85decode(data.encode('ascii')) if data else b''
+    out = (w, h, y0, adv, raw)
+    _GBITS[key] = out
+    return out
 
 
-def _pref(sat, w, x, y):
-    """Bilinear-interpolated prefix sum at fractional (x, y)."""
-    if x <= 0.0 or y <= 0.0:
-        return 0.0
-    if x > w:
-        x = float(w)
-    h = (len(sat) // (w + 1)) - 1
-    if y > h:
-        y = float(h)
-    x0 = int(x)
-    y0 = int(y)
-    fx = x - x0
-    fy = y - y0
-
-    def s(cx, cy):
-        cx = w if cx > w else cx
-        cy = h if cy > h else cy
-        return sat[cy * (w + 1) + cx]
-
-    return (s(x0, y0) * (1 - fx) * (1 - fy) + s(x0 + 1, y0) * fx * (1 - fy)
-            + s(x0, y0 + 1) * (1 - fx) * fy + s(x0 + 1, y0 + 1) * fx * fy)
-
-
-def _box(sat, w, h, x0, y0, x1, y1):
-    area = (x1 - x0) * (y1 - y0)
-    if area <= 0:
-        return 0.0
-    v = (_pref(sat, w, x1, y1) - _pref(sat, w, x0, y1)
-         - _pref(sat, w, x1, y0) + _pref(sat, w, x0, y0))
-    return v / area
-
-
-def _scaled(font, size, ch):
-    """Scaled glyph: (tw, th, alpha bytes, x-offset, y-offset from baseline, advance)."""
+def _render_glyph(font, size, ch):
+    """Area-averaged alpha mask of one glyph at one size, cached."""
     key = (font, size, ch)
-    got = _SCALED.get(key)
-    if got is not None:
-        return got
-    adv, x0, y0, w, h, sat = _glyph_sat(font, ch)
-    scale = size / 64.0
-    ascent = _fonts()["ascent"][font]
-    if sat is None or w == 0 or h == 0:
-        res = (0, 0, b"", x0 * scale, (y0 - ascent) * scale, adv * scale)
-        _SCALED[key] = res
-        return res
-    tw = max(1, int(math.ceil(w * scale)))
-    th = max(1, int(math.ceil(h * scale)))
-    out = bytearray(tw * th)
-    for ty in range(th):
-        sy0 = ty / scale
-        sy1 = (ty + 1) / scale
-        for tx in range(tw):
-            sx0 = tx / scale
-            sx1 = (tx + 1) / scale
-            cov = _box(sat, w, h, sx0, sy0, sx1, sy1)
-            if cov > 0.0:
-                out[ty * tw + tx] = int((cov ** 0.65) * 255 + 0.5)
-    res = (tw, th, bytes(out), x0 * scale, (y0 - ascent) * scale, adv * scale)
-    _SCALED[key] = res
-    return res
+    hit = _GCACHE.get(key)
+    if hit is not None:
+        return hit
+    w, h, y0, adv, data = _glyph_bits(font, ch)
+    scale = size / MASTER
+    ow = int(math.ceil(w * scale)) if w else 0
+    oh = int(math.ceil(h * scale)) if h else 0
+    alph = bytearray(ow * oh)
+    if ow and oh:
+        inv = 1.0 / scale
+        for j in range(oh):
+            sy0 = j * inv
+            sy1 = (j + 1) * inv
+            jy0 = int(math.floor(sy0))
+            jy1 = h if int(math.ceil(sy1)) > h else int(math.ceil(sy1))
+            for i in range(ow):
+                sx0 = i * inv
+                sx1 = (i + 1) * inv
+                jx0 = int(math.floor(sx0))
+                jx1 = w if int(math.ceil(sx1)) > w else int(math.ceil(sx1))
+                cov = 0.0
+                for my in range(jy0, jy1):
+                    oy0 = sy0 if sy0 > my else float(my)
+                    oy1 = sy1 if sy1 < my + 1 else float(my + 1)
+                    if oy1 <= oy0:
+                        continue
+                    row = my * w
+                    for mx in range(jx0, jx1):
+                        ox0 = sx0 if sx0 > mx else float(mx)
+                        ox1 = sx1 if sx1 < mx + 1 else float(mx + 1)
+                        if ox1 <= ox0:
+                            continue
+                        bit = (data[(row + mx) >> 3] >> (7 - ((row + mx) & 7))) & 1
+                        if bit:
+                            cov += (ox1 - ox0) * (oy1 - oy0)
+                alph[j * ow + i] = int(255 * cov * scale * scale + 0.5)
+    out = (ow, oh, y0 * scale, adv * scale, alph)
+    _GCACHE[key] = out
+    return out
 
 
-def text_width(font, size, s):
-    data = _fonts()["glyphs"][font]
-    total = 0.0
+def text_w(s, size, font):
+    scale = size / MASTER
+    tot = 0.0
     for ch in s:
-        g = data.get(ch)
-        total += (g[0] if g else 32) * size / 64.0
+        tot += _glyph_bits(font, ch)[3] * scale
+    return tot
+
+
+def text(x, ybase, s, size, color, font, align='l', gamma=None):
+    """Draw s with its baseline at ybase. Returns the width drawn."""
+    if gamma is None:
+        gamma = 0.65 if size < 20 else 0.85
+    total = text_w(s, size, font)
+    if align == 'c':
+        x = x - total / 2.0
+    elif align == 'r':
+        x = x - total
+    xi = int(round(x))
+    if xi < 0 or xi + int(total) > W:
+        OVERFLOWS.append('text x-overflow: %r' % s)
+    if ybase < 0 or ybase > H:
+        OVERFLOWS.append('text y-overflow: %r' % s)
+    r, g, b = color
+    cx = float(xi)
+    for ch in s:
+        ow, oh, yoff, adv, alph = _render_glyph(font, size, ch)
+        if ow and oh:
+            top = int(round(ybase + yoff))
+            cxi = int(round(cx))
+            for j in range(oh):
+                yy = top + j
+                if yy < 0 or yy >= H:
+                    continue
+                base = yy * W * 3 + cxi * 3
+                row = j * ow
+                for i in range(ow):
+                    a = alph[row + i]
+                    if not a:
+                        continue
+                    a = (a / 255.0) ** gamma
+                    xx = cxi + i
+                    if xx < 0 or xx >= W:
+                        continue
+                    o = base + i * 3
+                    ia = 1.0 - a
+                    PIX[o] = int(r * a + PIX[o] * ia)
+                    PIX[o + 1] = int(g * a + PIX[o + 1] * ia)
+                    PIX[o + 2] = int(b * a + PIX[o + 2] * ia)
+        cx += adv
     return total
 
 
-class CV:
-    """RGB canvas with a clip rectangle; all drawing respects the clip."""
-
-    def __init__(self, w, h, bg):
-        self.w = w
-        self.h = h
-        self.px = bytearray(bytes(bg) * (w * h))
-        self.clip = (0, 0, w, h)
-
-    def set_clip(self, box):
-        self.clip = box
-
-    def reset_clip(self):
-        self.clip = (0, 0, self.w, self.h)
-
-    def _set(self, x, y, r, g, b):
-        cx0, cy0, cx1, cy1 = self.clip
-        if x < cx0 or x >= cx1 or y < cy0 or y >= cy1:
-            return
-        i = (y * self.w + x) * 3
-        self.px[i] = r
-        self.px[i + 1] = g
-        self.px[i + 2] = b
-
-    def blend(self, x, y, color, a):
-        """Blend color over pixel (x, y) with alpha 0..255."""
-        if a <= 0:
-            return
-        cx0, cy0, cx1, cy1 = self.clip
-        if x < cx0 or x >= cx1 or y < cy0 or y >= cy1:
-            return
-        i = (y * self.w + x) * 3
-        if a >= 255:
-            self.px[i], self.px[i + 1], self.px[i + 2] = color
-            return
-        ia = 255 - a
-        self.px[i] = (color[0] * a + self.px[i] * ia) // 255
-        self.px[i + 1] = (color[1] * a + self.px[i + 1] * ia) // 255
-        self.px[i + 2] = (color[2] * a + self.px[i + 2] * ia) // 255
-
-    def fill_rect(self, x, y, w, h, color):
-        x0 = max(x, self.clip[0])
-        y0 = max(y, self.clip[1])
-        x1 = min(x + w, self.clip[2])
-        y1 = min(y + h, self.clip[3])
-        if x1 <= x0 or y1 <= y0:
-            return
-        r, g, b = color
-        for yy in range(y0, y1):
-            i = (yy * self.w + x0) * 3
-            self.px[i:i + (x1 - x0) * 3] = bytes((r, g, b)) * (x1 - x0)
-
-    def outline_rect(self, x, y, w, h, color, t=1):
-        self.fill_rect(x, y, w, t, color)
-        self.fill_rect(x, y + h - t, w, t, color)
-        self.fill_rect(x, y, t, h, color)
-        self.fill_rect(x + w - t, y, t, h, color)
-
-    def hline(self, x0, x1, y, color):
-        if x1 < x0:
-            x0, x1 = x1, x0
-        self.fill_rect(x0, y, x1 - x0 + 1, 1, color)
-
-    def vline(self, x, y0, y1, color):
-        if y1 < y0:
-            y0, y1 = y1, y0
-        self.fill_rect(x, y0, 1, y1 - y0 + 1, color)
-
-    def line(self, x0, y0, x1, y1, color, t=1):
-        dx = abs(x1 - x0)
-        dy = -abs(y1 - y0)
-        sx = 1 if x0 < x1 else -1
-        sy = 1 if y0 < y1 else -1
-        err = dx + dy
-        while True:
-            if t <= 1:
-                self._set(x0, y0, *color)
-            else:
-                self.fill_rect(x0 - t // 2, y0 - t // 2, t, t, color)
-            if x0 == x1 and y0 == y1:
-                break
-            e2 = 2 * err
-            if e2 >= dy:
-                err += dy
-                x0 += sx
-            if e2 <= dx:
-                err += dx
-                y0 += sy
-
-    def circle(self, cx, cy, r, color):
-        for dy in range(-r, r + 1):
-            dx = int(math.sqrt(max(0, r * r - dy * dy)))
-            self.hline(cx - dx, cx + dx, cy + dy, color)
-
-    def ring(self, cx, cy, r, color, t=2):
-        for dy in range(-r, r + 1):
-            dx = int(math.sqrt(max(0, r * r - dy * dy)))
-            self.hline(cx - dx, cx - dx + t - 1, cy + dy, color)
-            self.hline(cx + dx - t + 1, cx + dx, cy + dy, color)
-
-    def ellipse(self, cx, cy, rx, ry, color):
-        for dy in range(-ry, ry + 1):
-            dx = int(rx * math.sqrt(max(0.0, 1.0 - (dy * dy) / float(ry * ry))))
-            self.hline(cx - dx, cx + dx, cy + dy, color)
-
-    def poly(self, pts, color):
-        if len(pts) < 3:
-            return
-        ys = [p[1] for p in pts]
-        ylo = int(max(min(ys), self.clip[1]))
-        yhi = int(min(max(ys), self.clip[3] - 1))
-        for y in range(ylo, yhi + 1):
-            xs = []
-            n = len(pts)
-            for i in range(n):
-                x0, y0 = pts[i]
-                x1, y1 = pts[(i + 1) % n]
-                if (y0 <= y < y1) or (y1 <= y < y0):
-                    if y1 != y0:
-                        xs.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
-            xs.sort()
-            for i in range(0, len(xs) - 1, 2):
-                self.hline(int(math.ceil(xs[i])), int(math.floor(xs[i + 1])), y, color)
-
-    def tri(self, x0, y0, x1, y1, x2, y2, color):
-        self.poly([(x0, y0), (x1, y1), (x2, y2)], color)
+def wrap(s, size, font, maxw, maxlines=None):
+    """Greedy word wrap; flags (not silently drops) overflow lines."""
+    words = s.split(' ')
+    lines = []
+    cur = ''
+    for wd in words:
+        trial = wd if not cur else cur + ' ' + wd
+        if text_w(trial, size, font) <= maxw or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = wd
+    if cur:
+        lines.append(cur)
+    if maxlines is not None and len(lines) > maxlines:
+        OVERFLOWS.append('wrap overflow (%d lines): %r' % (len(lines), s))
+        lines = lines[:maxlines]
+    for ln in lines:
+        if text_w(ln, size, font) > maxw + 0.5:
+            OVERFLOWS.append('line too wide: %r' % ln)
+    return lines
 
 
-def draw_text(cv, font, size, x, y, s, color, align="l"):
-    """Draw text with baseline y. align: l (left), c (center), r (right)."""
-    if align == "c":
-        x -= text_width(font, size, s) / 2.0
-    elif align == "r":
-        x -= text_width(font, size, s)
-    cx = x
-    for ch in s:
-        tw, th, alpha, ox, oy, adv = _scaled(font, size, ch)
-        if tw and th:
-            gx = int(round(cx + ox))
-            gy = int(round(y + oy))
-            for ty in range(th):
-                row = ty * tw
-                for tx in range(tw):
-                    a = alpha[row + tx]
-                    if a:
-                        cv.blend(gx + tx, gy + ty, color, a)
-        cx += adv
+def fit_check(s, size, font, maxw):
+    if text_w(s, size, font) > maxw + 0.5:
+        OVERFLOWS.append('too wide at %s: %r' % (size, s))
+
+# ------------------------------------------------------------------- scenes
+# Every scene is code-drawn in its box (x, y, w, h) and must read as
+# its news on its own: someone seeing only the picture should know
+# what happened. People always have real bodies, never stick figures.
 
 
-def fit_size(font, s, maxw, start, minimum=8.0):
-    size = start
-    while size > minimum and text_width(font, size, s) > maxw:
-        size -= 0.5
-    return size
+def _sky(x, y, w, h, top, bot):
+    rect(x, y, w, h // 2, top)
+    rect(x, y + h // 2, w, h - h // 2, bot)
 
 
-def draw_fit(cv, font, s, maxw, x, y, color, start, minimum=8.0, align="l"):
-    size = fit_size(font, s, maxw, start, minimum)
-    if text_width(font, size, s) > maxw:
-        OVERFLOWS.append((s, maxw))
-    draw_text(cv, font, size, x, y, s, color, align)
-    return size
+def _cloud(x, y, s, c=(250, 250, 250)):
+    circle(x, y, int(s * 0.5), c)
+    circle(x + int(s * 0.45), y + 2, int(s * 0.38), c)
+    circle(x - int(s * 0.45), y + 2, int(s * 0.32), c)
 
 
-def write_png(path, cv):
-    raw = bytearray()
-    stride = cv.w * 3
-    for y in range(cv.h):
-        raw.append(0)
-        raw += cv.px[y * stride:(y + 1) * stride]
-    comp = zlib.compress(bytes(raw), 9)
-
-    def chunk(tag, data):
-        c = struct.pack(">I", len(data)) + tag + data
-        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", cv.w, cv.h, 8, 2, 0, 0, 0)
-    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", comp) + chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(data)
-    return len(data)
+def _flame(x, y, s):
+    """A flame of height s rising from (x, y) = base centre."""
+    circle(x, y - int(s * 0.28), int(s * 0.30), (255, 140, 0))
+    tri(x - int(s * 0.30), y, x, y - s, x + int(s * 0.30), y, (255, 110, 0))
+    tri(x - int(s * 0.18), y, x, y - int(s * 0.72), x + int(s * 0.18), y,
+        (255, 200, 0))
+    tri(x - int(s * 0.09), y, x, y - int(s * 0.45), x + int(s * 0.09), y,
+        (255, 240, 150))
 
 
-def person(cv, x, y, h, shirt, pants, skin=(214, 164, 120)):
-    """A small standing figure, feet at (x, y), height h, real body."""
-    head_r = max(2, int(round(h * 0.11)))
-    cv.circle(x, y - h + head_r, head_r, skin)
-    cv.fill_rect(x - max(2, h // 9), y - h + 2 * head_r + 1,
-                 max(4, 2 * h // 9), int(h * 0.38), shirt)
-    cv.fill_rect(x - max(2, h // 9), y - int(h * 0.52),
-                 max(2, h // 11), int(h * 0.52), pants)
-    cv.fill_rect(x + 1, y - int(h * 0.52),
-                 max(2, h // 11), int(h * 0.52), pants)
+def _smoke(x, y, s):
+    circle(x, y, int(s * 0.30), (90, 90, 90))
+    circle(x - int(s * 0.18), y - int(s * 0.30), int(s * 0.26), (105, 105, 105))
+    circle(x + int(s * 0.15), y - int(s * 0.55), int(s * 0.24), (120, 120, 120))
+    circle(x - int(s * 0.05), y - int(s * 0.80), int(s * 0.22), (135, 135, 135))
+    circle(x + int(s * 0.12), y - int(s * 1.02), int(s * 0.18), (150, 150, 150))
 
 
-# ---- scenes (each draws inside the box x, y, w, h; clipped) ----
-
-def scene_kyiv(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (198, 206, 214))
-    cv.fill_rect(x, y + int(h * 0.45), w, h - int(h * 0.45), (168, 178, 190))
-    cv.circle(x + int(w * 0.86), y + 22, 13, (240, 224, 170))
-    cv.fill_rect(x + 8, y + int(h * 0.30), 34, int(h * 0.32), (150, 156, 168))
-    cv.fill_rect(x + w - 46, y + int(h * 0.26), 38, int(h * 0.36), (158, 164, 176))
-    for bx in (x + 12, x + 20, x + w - 40, x + w - 30):
-        cv.fill_rect(bx, y + int(h * 0.36), 5, 6, (120, 128, 142))
-    mall_y = y + int(h * 0.62)
-    cv.fill_rect(x, mall_y, w, h - int(h * 0.62), (24, 30, 52))
-    cv.fill_rect(x, mall_y, w, 3, (40, 48, 76))
-    for i in range(14):
-        wx = x + 14 + i * 22
-        lit = (i % 4 == 1)
-        cv.fill_rect(wx, mall_y + 10, 9, 12, (255, 190, 80) if lit else (90, 100, 125))
-    flame_x = [x + int(w * 0.22), x + int(w * 0.38), x + int(w * 0.54), x + int(w * 0.70)]
-    for i, fx in enumerate(flame_x):
-        fh = 42 - i * 5
-        cv.ellipse(fx, mall_y - fh // 2, 22, fh // 2 + 8, (255, 150, 40))
-        cv.tri(fx - 17, mall_y, fx + 17, mall_y, fx, mall_y - fh, (235, 110, 20))
-        cv.tri(fx - 10, mall_y, fx + 10, mall_y, fx, mall_y - fh + 14, (255, 200, 60))
-        cv.tri(fx - 4, mall_y, fx + 4, mall_y, fx, mall_y - fh + 22, (255, 240, 150))
-    for ex, ey in ((x + 70, mall_y - 52), (x + 150, mall_y - 44), (x + 230, mall_y - 50),
-                   (x + 110, mall_y - 60), (x + 190, mall_y - 58)):
-        cv.circle(ex, ey, 2, (255, 180, 60))
-    smoke_x = [x + int(w * 0.22), x + int(w * 0.38), x + int(w * 0.54), x + int(w * 0.70)]
-    for i, sx in enumerate(smoke_x):
-        for j, (dx, dy, r) in enumerate(((0, -28, 12), (-9, -42, 14), (7, -54, 13), (-3, -66, 10), (4, -76, 8))):
-            cv.circle(sx + dx, mall_y + dy - i * 2, r, (80, 80, 88) if j < 2 else (115, 115, 122))
-    for i, px in enumerate((x + 36, x + 84, x + 130, x + 190, x + 240, x + 292)):
-        person(cv, px, y + h - 6, 26, (180, 60, 50) if i % 2 else (50, 90, 160),
-               (40, 40, 50))
-    for rx, rw, rh in ((x + 60, 46, 12), (x + 150, 56, 15), (x + 250, 44, 11)):
-        cv.tri(rx, mall_y + 18, rx + rw, mall_y + 18, rx + rw // 2, mall_y + 18 - rh, (70, 72, 80))
-        cv.tri(rx + 8, mall_y + 18, rx + rw - 6, mall_y + 18, rx + rw // 2, mall_y + 18 - rh + 5, (95, 98, 108))
-    for wx in (x + 36, x + 102, x + 168, x + 234, x + 300):
-        cv.fill_rect(wx, mall_y + 10, 9, 12, (30, 32, 40))
-        cv.line(wx + 1, mall_y + 11, wx + 8, mall_y + 21, (120, 120, 130), 1)
-    cv.fill_rect(x + w - 34, y + h - 30, 24, 24, BLUE)
-    draw_text(cv, "sans_b", 18, x + w - 22, y + h - 9, "M", WHITE, "c")
-    cv.fill_rect(x, y + h - 5, w, 5, (60, 62, 70))
-    cv.reset_clip()
-
-
-def scene_hormuz(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, SKY2)
-    cv.circle(x + int(w * 0.84), y + 20, 15, (250, 230, 150))
-    cv.ellipse(x + int(w * 0.18), y + 18, 26, 7, WHITE)
-    cv.ellipse(x + int(w * 0.30), y + 12, 18, 5, WHITE)
-    sea_y = y + int(h * 0.58)
-    cv.fill_rect(x, sea_y, w, h - int(h * 0.58), SEA)
-    cv.fill_rect(x, sea_y, w, 3, (140, 190, 220))
-    hull_y = sea_y - 26
-    cv.poly([(x + 18, hull_y + 26), (x + w - 30, hull_y + 26),
-             (x + w - 8, hull_y + 8), (x + 30, hull_y + 8)], (178, 32, 28))
-    cv.fill_rect(x + 18, hull_y + 26, w - 48, 5, (120, 20, 18))
-    cv.fill_rect(x + 26, hull_y - 22, 34, 30, (240, 240, 240))
-    for wy in (hull_y - 18, hull_y - 8):
-        cv.fill_rect(x + 31, wy, 24, 6, (40, 70, 110))
-    cv.fill_rect(x + 30, hull_y - 28, 26, 6, (220, 220, 220))
-    cv.vline(x + 56, hull_y - 40, hull_y - 28, (60, 60, 70))
-    cv.circle(x + 56, hull_y - 42, 2, (255, 80, 60))
-    for px in range(x + 40, x + w - 40, 26):
-        cv.circle(px, hull_y + 16, 3, (90, 15, 12))
-    cv.fill_rect(x + 18, hull_y + 24, w - 48, 2, (255, 255, 255))
-    cont = [(70, (240, 240, 240)), (102, (40, 140, 70)), (134, (240, 200, 40)),
-            (166, (50, 90, 170)), (198, (240, 240, 240))]
-    for dx, col in cont:
-        cv.fill_rect(x + dx, hull_y - 14, 30, 22, col)
-        cv.fill_rect(x + dx, hull_y - 14, 30, 2, (200, 200, 200))
-        cv.vline(x + dx + 10, hull_y - 12, hull_y + 6, (90, 90, 90))
-        cv.vline(x + dx + 20, hull_y - 12, hull_y + 6, (90, 90, 90))
-    for dx, col in ((86, (240, 200, 40)), (150, (240, 240, 240)), (214, (40, 140, 70))):
-        cv.fill_rect(x + dx, hull_y - 30, 26, 16, col)
-        cv.fill_rect(x + dx, hull_y - 30, 26, 2, (200, 200, 200))
-    for j, (dx, dy, r) in enumerate(((0, -30, 12), (-9, -44, 14), (5, -56, 12), (-3, -68, 9), (2, -78, 7))):
-        cv.circle(x + 44 + dx, hull_y - 10 + dy, r, (95, 95, 102) if j < 2 else (128, 128, 134))
-    for j, (dx, dy, r) in enumerate(((0, -22, 8), (-6, -32, 9), (4, -40, 7))):
-        cv.circle(x + int(w * 0.74) + dx, hull_y - 4 + dy, r, (110, 110, 116))
-    cv.ellipse(x + int(w * 0.74), hull_y - 4, 16, 12, (255, 140, 30))
-    cv.tri(x + int(w * 0.70), hull_y + 4, x + int(w * 0.78), hull_y + 4,
-           x + int(w * 0.74), hull_y - 18, (255, 180, 40))
-    cv.tri(x + int(w * 0.72), hull_y + 4, x + int(w * 0.76), hull_y + 4,
-           x + int(w * 0.74), hull_y - 8, (255, 230, 120))
-    cv.ellipse(x + int(w * 0.60), sea_y + 26, 26, 7, WHITE)
-    cv.ellipse(x + int(w * 0.60), sea_y + 26, 20, 5, (230, 120, 30))
-    cv.ring(x + int(w * 0.78), sea_y + 34, 8, (255, 140, 30), 3)
-    cv.fill_rect(x + int(w * 0.60) - 22, sea_y + 20, 44, 6, (255, 140, 30))
-    cv.fill_rect(x + int(w * 0.60) - 22, sea_y + 20, 44, 2, (255, 200, 120))
-    person(cv, x + int(w * 0.60) - 8, sea_y + 22, 14, (255, 140, 30), (40, 40, 50))
-    person(cv, x + int(w * 0.60) + 10, sea_y + 22, 14, (255, 140, 30), (40, 40, 50))
-    cv.line(x + int(w * 0.60) + 16, sea_y + 16, x + int(w * 0.60) + 26, sea_y + 30, (120, 90, 50), 2)
-    for wx, wy in ((x + 40, sea_y + 10), (x + 120, sea_y + 16), (x + 210, sea_y + 12),
-                   (x + 260, sea_y + 20), (x + 80, sea_y + 26)):
-        cv.hline(wx, wx + 34, wy, (190, 220, 240))
-        cv.hline(wx + 8, wx + 26, wy + 4, (150, 190, 220))
-    cv.ellipse(x + int(w * 0.85), sea_y + 18, 18, 4, (40, 60, 90))
-    cv.reset_clip()
-
-
-def scene_gaza(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (200, 208, 216))
-    for rx in range(x + 6, x + w, 18):
-        cv.line(rx, y + 4, rx - 8, y + 26, (170, 180, 192), 1)
-        cv.line(rx + 9, y + 10, rx + 1, y + 30, (185, 194, 204), 1)
-    water_y = y + int(h * 0.62)
-    cv.fill_rect(x, water_y, w, h - int(h * 0.62), (60, 130, 185))
-    for wx in (x + 40, x + 160, x + 260):
-        cv.hline(wx, wx + 40, water_y + 12, (150, 200, 235))
-    tents = [x + 14, x + 94, x + 174, x + 252]
-    for i, tx in enumerate(tents):
-        tw = 68
-        th = 50
-        ty = water_y - th + 4
-        cv.tri(tx, ty + th, tx + tw, ty + th, tx + tw // 2, ty, (226, 205, 165))
-        cv.tri(tx + 9, ty + th, tx + tw - 9, ty + th, tx + tw // 2, ty + 9, (214, 190, 148))
-        cv.vline(tx + tw // 2, ty, ty + th - 18, (150, 125, 95))
-        cv.line(tx + tw // 2, ty + 4, tx - 6, ty + th, (150, 125, 95), 1)
-        cv.line(tx + tw // 2, ty + 4, tx + tw + 6, ty + th, (150, 125, 95), 1)
-        cv.fill_rect(tx + tw // 2 - 7, ty + th - 18, 14, 18, (120, 90, 60))
-        cv.tri(tx + tw // 2 - 7, ty + th - 18, tx + tw // 2 + 7, ty + th - 18,
-               tx + tw // 2, ty + th - 26, (100, 75, 50))
-        cv.fill_rect(tx - 4, ty + th - 4, tw + 8, 4, (180, 160, 120))
-    for bx in (x + 84, x + 204, x + 150):
-        cv.fill_rect(bx, water_y + 4, 22, 6, (150, 125, 90))
-        cv.fill_rect(bx + 2, water_y + 10, 22, 6, (160, 135, 98))
-        cv.fill_rect(bx + 4, water_y + 16, 22, 6, (140, 115, 82))
-    cv.fill_rect(x + 120, water_y + 24, 44, 5, (140, 105, 60))
-    cv.fill_rect(x + 250, water_y + 26, 36, 4, (150, 115, 70))
-    for wx in (x + 60, x + 180, x + 280):
-        cv.hline(wx, wx + 34, water_y + 18, (150, 200, 235))
-    person(cv, x + 70, water_y + 26, 22, (70, 110, 160), (40, 60, 90))
-    person(cv, x + 240, water_y + 30, 24, (180, 80, 60), (50, 50, 60))
-    person(cv, x + 110, water_y + 28, 18, (40, 140, 90), (40, 60, 90))
-    person(cv, x + 290, water_y + 32, 20, (220, 200, 90), (60, 60, 70))
-    cv.circle(x + 150, water_y + 18, 4, (214, 164, 120))
-    cv.circle(x + 196, water_y + 22, 3, (214, 164, 120))
-    cv.reset_clip()
-
-
-def scene_jets(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (178, 216, 238))
-    cv.circle(x + 22, y + 16, 11, (198, 40, 40))
-    cv.ellipse(x + 150, y + 12, 22, 6, WHITE)
-    cv.ellipse(x + 90, y + 8, 16, 5, WHITE)
-    sea_y = y + int(h * 0.72)
-    cv.fill_rect(x, sea_y, w, h - int(h * 0.72), SEA)
-    cv.fill_rect(x, sea_y, w, 2, (150, 200, 235))
-    cv.ellipse(x + 150, sea_y + 4, 30, 8, (110, 150, 90))
-    cv.fill_rect(x + 142, sea_y - 8, 16, 10, WHITE)
-    cv.circle(x + 150, sea_y - 11, 4, RED)
-    for wx in (x + 20, x + 80, x + 130):
-        cv.hline(wx, wx + 26, sea_y + 10, (190, 220, 240))
-    cv.ellipse(x + 22, sea_y + 6, 16, 3, (255, 240, 180))
-    for j, (jx, jy, s) in enumerate(((52, 22, 1.2), (104, 36, 1.0), (152, 20, 0.85))):
-        jx = x + jx
-        jy = y + jy
-        cv.poly([(jx - 24 * s, jy), (jx + 16 * s, jy - 3 * s), (jx + 21 * s, jy),
-                 (jx + 7 * s, jy + 5 * s)], (52, 58, 70))
-        cv.tri(jx - 5 * s, jy - 2 * s, jx + 2 * s, jy - 10 * s, jx + 7 * s, jy - 2 * s, (52, 58, 70))
-        cv.tri(jx - 2 * s, jy + 2 * s, jx + 4 * s, jy + 9 * s, jx + 9 * s, jy + 2 * s, (52, 58, 70))
-        cv.circle(int(jx + 6 * s), int(jy - 1 * s), 2, (140, 200, 230))
-        cv.line(int(jx - 24 * s), jy + 1, int(jx - 44 * s), jy + 4, (255, 255, 255), 1)
-    cv.line(x + 30, y + 46, x + 90, y + 42, (255, 255, 255), 1)
-    cv.line(x + 110, y + 54, x + 160, y + 50, (255, 255, 255), 1)
-    cv.line(x + 10, y + 30, x + 40, y + 28, (255, 255, 255), 1)
-    cv.reset_clip()
-
-
-def scene_india(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (232, 222, 196))
-    cv.fill_rect(x, y + int(h * 0.68), w, h - int(h * 0.68), (120, 160, 90))
-    cv.fill_rect(x + 55, y + 22, 86, 30, (214, 196, 160))
-    cv.tri(x + 55, y + 22, x + 141, y + 22, x + 98, y + 6, (200, 180, 140))
-    cv.circle(x + 98, y + 4, 6, (200, 180, 140))
-    for i in range(5):
-        cx = x + 63 + i * 16
-        cv.fill_rect(cx, y + 26, 6, 24, (190, 172, 132))
-    cv.fill_rect(x + 55, y + 50, 86, 4, (170, 152, 112))
-    cv.fill_rect(x + 50, y + 54, 96, 3, (150, 132, 96))
-    cv.fill_rect(x + 45, y + 57, 106, 3, (130, 112, 80))
-    cv.fill_rect(x + 86, y + 38, 8, 12, (90, 70, 50))
-    cv.vline(x + 98, y, y + 4, (120, 90, 60))
-    cv.tri(x + 98, y, x + 98, y + 5, x + 106, y + 2, (255, 140, 40))
-    cv.fill_rect(x + 184, y + 30, 2, 16, (120, 90, 60))
-    cv.fill_rect(x + 186, y + 30, 8, 5, (255, 140, 40))
-    for wx in (x + 163, x + 170):
-        cv.fill_rect(wx, y + 38, 5, 7, (90, 70, 50))
-    person(cv, x + 80, y + h - 4, 18, (30, 140, 70), (50, 50, 60))
-    person(cv, x + 120, y + h - 4, 19, (50, 90, 170), (40, 40, 50))
-    cv.fill_rect(x + 20, y + 8, 3, 18, (120, 90, 60))
-    cv.fill_rect(x + 23, y + 8, 16, 5, (255, 140, 40))
-    cv.fill_rect(x + 23, y + 13, 16, 5, WHITE)
-    cv.fill_rect(x + 23, y + 18, 16, 5, (30, 140, 70))
-    cv.circle(x + 31, y + 15, 2, BLUE)
-    cv.fill_rect(x + 158, y + 34, 20, 16, (150, 100, 55))
-    cv.fill_rect(x + 162, y + 30, 12, 4, (120, 80, 40))
-    person(cv, x + 40, y + h - 4, 20, (255, 140, 40), (60, 60, 80))
-    person(cv, x + 168, y + h - 4, 18, (240, 240, 240), (50, 50, 60))
-    cv.reset_clip()
-
-
-def scene_riyadh(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (238, 214, 178))
-    cv.fill_rect(x, y + int(h * 0.66), w, h - int(h * 0.66), (120, 118, 110))
-    cv.fill_rect(x + 8, y + 26, 22, 30, (140, 140, 150))
-    cv.fill_rect(x + 34, y + 18, 26, 38, (160, 160, 170))
-    cv.fill_rect(x + 64, y + 8, 30, 48, (52, 92, 168))
-    for wy in (16, 26, 36, 46):
-        for wx in (70, 80):
-            cv.fill_rect(x + wx, y + wy, 6, 5, (255, 220, 90))
-    for wy in (14, 24, 34, 44):
-        cv.fill_rect(x + 40, y + wy, 5, 5, (255, 220, 90))
-        cv.fill_rect(x + 106, y + wy, 5, 5, (255, 220, 90))
-        cv.fill_rect(x + 134, y + wy, 5, 5, (255, 220, 90))
-    cv.fill_rect(x + 68, y + 30, 12, 10, (30, 30, 40))
-    cv.line(x + 68, y + 30, x + 80, y + 40, (20, 20, 28), 1)
-    cv.line(x + 80, y + 30, x + 68, y + 40, (20, 20, 28), 1)
-    for j, (dx, dy, r) in enumerate(((16, 12, 7), (24, 6, 8), (30, 0, 6))):
-        cv.circle(x + 79 + dx, y + dy, r, (120, 120, 126))
-    cv.fill_rect(x + 100, y + 30, 24, 26, (150, 150, 160))
-    cv.fill_rect(x + 128, y + 22, 28, 34, (170, 170, 180))
-    cv.fill_rect(x + 160, y + 34, 26, 22, (140, 140, 150))
-    cv.fill_rect(x + 2, y + 40, 14, 16, (130, 130, 140))
-    cv.fill_rect(x + 188, y + 44, 8, 12, (130, 130, 140))
-    for wy in (44, 50):
-        cv.fill_rect(x + 164, y + wy, 4, 4, (255, 220, 90))
-    cv.poly([(x + 96, y + 56), (x + 106, y + 56), (x + 101, y + 48)], (90, 70, 55))
-    cv.poly([(x + 150, y + 44), (x + 158, y + 44), (x + 154, y + 38)], (90, 70, 55))
-    cv.tri(x + 70, y + 8, x + 88, y + 8, x + 79, y - 2, (52, 92, 168))
-    cv.poly([(x + 118, y + 52), (x + 140, y + 52), (x + 134, y + 40), (x + 124, y + 40)],
-            (90, 70, 55))
-    cv.circle(x + 40, y + 50, 4, (220, 200, 170))
-    person(cv, x + 150, y + h - 4, 18, (255, 200, 60), (60, 60, 70))
-    person(cv, x + 60, y + h - 4, 16, (200, 80, 60), (50, 50, 60))
-    person(cv, x + 100, y + h - 4, 17, (60, 110, 170), (40, 40, 50))
-    cv.fill_rect(x + 100, y + h - 8, 60, 3, (90, 88, 84))
-    cv.reset_clip()
-
-
-def scene_kim(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (206, 224, 238))
-    cv.fill_rect(x, y + int(h * 0.62), w, h - int(h * 0.62), (90, 130, 170))
-    cv.fill_rect(x, y + int(h * 0.62), w, 3, (200, 220, 240))
-    cv.fill_rect(x + 10, y + 14, 8, 34, (60, 60, 70))
-    cv.fill_rect(x + 6, y + 10, 16, 5, (60, 60, 70))
-    cv.line(x + 14, y + 16, x + 60, y + 30, (60, 60, 70), 2)
-    cv.line(x + 14, y + 22, x + 60, y + 36, (60, 60, 70), 2)
-    for i, col in enumerate(((198, 40, 40), (40, 140, 70), (50, 90, 170), (240, 200, 40), (198, 40, 40))):
-        cv.fill_rect(x + 28 + i * 30, y + 26, 26, 14, col)
-    cv.fill_rect(x + 28, y + 40, 150, 6, (40, 40, 50))
-    for i in range(5):
-        cv.fill_rect(x + 33 + i * 30, y + 29, 16, 8, (200, 225, 240))
-        cv.fill_rect(x + 33 + i * 30, y + 29, 16, 2, (255, 255, 255))
-    for i in range(5):
-        cv.fill_rect(x + 30 + i * 30, y + 46, 3, 4, (30, 30, 40))
-    cv.fill_rect(x + 170, y + 8, 3, 20, (120, 90, 60))
-    cv.fill_rect(x + 173, y + 8, 14, 9, RED)
-    cv.circle(x + 180, y + 12, 2, (255, 220, 90))
-    for wx in (x + 30, x + 90, x + 150):
-        cv.hline(wx, wx + 26, y + int(h * 0.78), (220, 235, 245))
-    for tx in range(x + 12, x + 186, 12):
-        cv.vline(tx, y + int(h * 0.78) - 2, y + int(h * 0.78) + 2, (200, 215, 228))
-    cv.hline(x + 10, x + 186, y + 50, (230, 240, 250))
-    cv.fill_rect(x + 186, y + 10, 2, 16, (120, 90, 60))
-    cv.fill_rect(x + 188, y + 10, 8, 6, (50, 90, 170))
-    person(cv, x + 60, y + h - 4, 17, (220, 220, 220), (50, 50, 60))
-    person(cv, x + 120, y + h - 4, 16, (255, 140, 40), (60, 60, 70))
-    person(cv, x + 176, y + h - 4, 16, (60, 60, 70), (40, 40, 50))
-    cv.reset_clip()
-
-
-def scene_nepal(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (210, 216, 222))
-    cv.tri(x - 10, y + h, x + 70, y + h, x + 30, y + 4, (120, 128, 140))
-    cv.tri(x + 50, y + h, x + 140, y + h, x + 95, y + 0, (150, 158, 170))
-    cv.tri(x + 120, y + h, x + 210, y + h, x + 165, y + 8, (110, 118, 130))
-    cv.tri(x + 80, y + 16, x + 110, y + 16, x + 95, y + 0, WHITE)
-    cv.tri(x + 150, y + 24, x + 180, y + 24, x + 165, y + 8, WHITE)
-    cv.tri(x + 18, y + 16, x + 42, y + 16, x + 30, y + 4, WHITE)
-    cv.line(x + 95, y + 2, x + 82, y + 18, (230, 236, 242), 1)
-    cv.line(x + 95, y + 2, x + 108, y + 18, (230, 236, 242), 1)
-    water_y = y + int(h * 0.60)
-    cv.fill_rect(x, water_y, w, h - int(h * 0.60), (80, 140, 190))
-    for hx, hw in ((10, 30), (52, 28), (92, 32), (136, 30), (168, 22)):
-        cv.fill_rect(x + hx, water_y - 16, hw, 16, (200, 180, 140))
-        cv.tri(x + hx - 3, water_y - 16, x + hx + hw + 3, water_y - 16,
-               x + hx + hw // 2, water_y - 26, (178, 40, 40))
-        cv.fill_rect(x + hx + hw // 2 - 3, water_y - 8, 6, 8, (90, 70, 50))
-    cv.fill_rect(x + 12, water_y + 12, 36, 6, (255, 140, 30))
-    cv.fill_rect(x + 12, water_y + 12, 36, 2, (255, 200, 120))
-    cv.ellipse(x + 140, water_y + 20, 22, 6, (255, 140, 30))
-    person(cv, x + 30, water_y + 12, 14, (255, 140, 30), (40, 40, 50))
-    person(cv, x + 66, water_y - 14, 18, (200, 80, 60), (50, 50, 60))
-    person(cv, x + 108, water_y - 14, 16, (60, 110, 170), (50, 50, 60))
-    person(cv, x + 151, water_y - 14, 17, (255, 200, 60), (60, 60, 70))
-    for wx in (x + 70, x + 110, x + 160):
-        cv.hline(wx, wx + 28, water_y + 26, (170, 210, 240))
-    cv.fill_rect(x + 100, water_y + 10, 26, 4, (140, 105, 60))
-    cv.reset_clip()
-
-
-def scene_court(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (232, 224, 200))
-    cv.fill_rect(x, y + int(h * 0.70), w, h - int(h * 0.70), (140, 160, 110))
-    cv.tri(x + 16, y + 12, x + 84, y + 12, x + 50, y + 0, (214, 196, 158))
-    cv.fill_rect(x + 14, y + 12, 72, 5, (200, 182, 144))
-    for i in range(3):
-        cx = x + 22 + i * 22
-        cv.fill_rect(cx, y + 17, 7, 28, (190, 172, 132))
-    cv.fill_rect(x + 14, y + 45, 72, 4, (170, 152, 112))
-    cv.fill_rect(x + 54, y + 30, 8, 15, (90, 70, 50))
-    cv.fill_rect(x + 8, y + 10, 3, 18, (120, 90, 60))
-    cv.fill_rect(x + 11, y + 10, 14, 5, RED)
-    cv.fill_rect(x + 11, y + 15, 14, 5, WHITE)
-    cv.fill_rect(x + 11, y + 20, 14, 5, BLUE)
-    scx = x + 128
-    scy = y + 36
-    cv.vline(scx, scy - 22, scy + 22, (120, 95, 40))
-    cv.hline(scx - 24, scx + 24, scy - 18, (120, 95, 40))
-    cv.line(scx - 24, scy - 18, scx - 24, scy - 6, (120, 95, 40), 1)
-    cv.line(scx + 24, scy - 18, scx + 24, scy - 6, (120, 95, 40), 1)
-    cv.tri(scx - 34, scy - 6, scx - 14, scy - 6, scx - 24, scy + 8, (212, 175, 55))
-    cv.tri(scx + 14, scy - 6, scx + 34, scy - 6, scx + 24, scy + 8, (212, 175, 55))
-    cv.circle(scx, scy - 24, 4, (212, 175, 55))
-    cv.ring(x + 174, y + 58, 9, RED, 3)
-    cv.line(x + 168, y + 52, x + 180, y + 64, RED, 3)
-    person(cv, x + 96, y + h - 4, 18, (40, 40, 50), (30, 30, 40))
-    cv.reset_clip()
-
-
-def scene_trump(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (204, 224, 238))
-    cv.fill_rect(x, y + int(h * 0.68), w, h - int(h * 0.68), (120, 160, 90))
-    cv.fill_rect(x + 62, y + 20, 72, 28, WHITE)
-    cv.tri(x + 62, y + 20, x + 134, y + 20, x + 98, y + 8, (232, 232, 232))
+def sc_kyiv(x, y, w, h):
+    _sky(x, y, w, h, (168, 178, 188), (140, 150, 160))
+    # mall block
+    rect(x + 8, y + h - 58, w - 16, 58, (74, 78, 84))
+    rect(x + 8, y + h - 58, w - 16, 6, (52, 56, 62))
     for i in range(6):
-        cx = x + 66 + i * 11
-        cv.fill_rect(cx, y + 26, 5, 20, (210, 210, 210))
-    cv.fill_rect(x + 62, y + 48, 72, 4, (200, 200, 200))
-    for wx in (x + 71, x + 93, x + 115):
-        cv.fill_rect(wx, y + 30, 6, 8, (70, 80, 100))
-    cv.vline(x + 98, y + 2, y + 8, (120, 90, 60))
-    cv.tri(x + 98, y + 2, x + 98, y + 7, x + 106, y + 4, (198, 40, 40))
-    cv.fill_rect(x + 18, y + 6, 3, 20, (120, 90, 60))
-    cv.fill_rect(x + 21, y + 6, 22, 6, RED)
-    cv.fill_rect(x + 21, y + 12, 22, 6, WHITE)
-    cv.fill_rect(x + 21, y + 18, 22, 6, BLUE)
-    cv.circle(x + 25, y + 15, 2, BLUE)
-    cv.fill_rect(x + 140, y + 58, 44, 9, (30, 30, 38))
-    cv.fill_rect(x + 146, y + 52, 26, 6, (30, 30, 38))
-    cv.fill_rect(x + 150, y + 54, 8, 4, (140, 200, 230))
-    cv.fill_rect(x + 162, y + 54, 8, 4, (140, 200, 230))
-    cv.circle(x + 148, y + 68, 3, (10, 10, 12))
-    cv.circle(x + 176, y + 68, 3, (10, 10, 12))
-    person(cv, x + 40, y + h - 4, 20, (70, 110, 60), (50, 60, 50))
-    person(cv, x + 118, y + h - 4, 18, (40, 40, 50), (30, 30, 40))
-    cv.fill_rect(x + 150, y + 38, 22, 16, (190, 165, 110))
-    cv.tri(x + 150, y + 38, x + 172, y + 38, x + 161, y + 28, (190, 165, 110))
-    cv.fill_rect(x + 158, y + 24, 6, 5, (150, 120, 70))
-    draw_text(cv, "sans_b", 11, x + 161, y + 51, "$", (90, 70, 30), "c")
-    cv.fill_rect(x + 100, y + h - 6, 60, 3, (90, 88, 84))
-    cv.reset_clip()
+        wx = x + 22 + i * 48
+        rect(wx, y + h - 48, 26, 16, (30, 34, 40))
+        line(wx + 4, y + h - 46, wx + 22, y + h - 34, (90, 95, 100), 1)
+    # glow halos behind the flames, then flames, then rising embers
+    for fx in (x + 52, x + 118, x + 190, x + 262):
+        circle(fx, y + h - 58, 22, (255, 190, 110))
+        circle(fx, y + h - 58, 14, (255, 212, 140))
+    for fx in (x + 52, x + 118, x + 190, x + 262):
+        _flame(fx, y + h - 56, 46)
+    for ex, ey in ((x + 40, y + 26), (x + 96, y + 18), (x + 130, y + 30),
+                   (x + 178, y + 14), (x + 220, y + 28), (x + 268, y + 20),
+                   (x + 306, y + 32)):
+        circle(ex, ey, 2, (255, 200, 60))
+        circle(ex + 6, ey + 8, 1, (255, 140, 0))
+    for sx in (x + 70, x + 150, x + 228, x + 292):
+        _smoke(sx, y + 58, 34)
+    # rubble mounds at the base
+    for rx, rw in ((x + 30, 46), (x + 150, 56), (x + 250, 42)):
+        poly([(rx, y + h), (rx + rw // 2, y + h - 16), (rx + rw, y + h)],
+             (96, 84, 66))
+        rect(rx + 8, y + h - 10, 10, 6, (70, 62, 50))
+        rect(rx + rw - 18, y + h - 8, 8, 5, (120, 108, 88))
+    # scattered bricks + high smoke puffs
+    for bx, by, bw in ((x + 96, y + h - 6, 12), (x + 204, y + h - 5, 10),
+                       (x + 122, y + h - 4, 8), (x + 288, y + h - 6, 10)):
+        rect(bx, by, bw, 4, (80, 70, 55))
+    _smoke(x + 112, y + 30, 20)
+    _smoke(x + 252, y + 24, 20)
+    # people fleeing / helping
+    person(x + 96, y + h - 2, 17, (192, 57, 43), (40, 40, 40))
+    person(x + 130, y + h - 2, 15, (26, 95, 180), (40, 40, 40))
+    person(x + 176, y + h - 2, 16, (232, 200, 90), (60, 60, 60))
+    person(x + 212, y + h - 2, 14, (30, 125, 50), (40, 40, 40))
+    person(x + 60, y + h - 2, 13, (120, 60, 140), (40, 40, 40))
+    person(x + 286, y + h - 2, 15, (220, 220, 220), (40, 40, 40))
+    person(x + 18, y + h - 2, 12, (200, 200, 200), (40, 40, 40))
+    # stretcher team carrying a survivor
+    rect(x + 140, y + h - 12, 32, 3, (120, 90, 60))
+    ellipse(x + 156, y + h - 15, 11, 4, (232, 200, 90))
+    # metro sign
+    rect(x + w - 26, y + h - 24, 18, 18, (26, 95, 180))
+    text(x + w - 17, y + h - 9, 'M', 13, WHITE, 'sans_b', 'c')
 
 
-def scene_bougainville(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (200, 226, 240))
-    cv.fill_rect(x, y + int(h * 0.60), w, h - int(h * 0.60), (110, 170, 100))
-    cv.fill_rect(x + 72, y + 28, 52, 24, (150, 100, 55))
-    cv.fill_rect(x + 72, y + 28, 52, 4, (120, 80, 40))
-    cv.fill_rect(x + 92, y + 22, 12, 6, (60, 60, 70))
-    cv.fill_rect(x + 84, y + 18, 10, 8, WHITE)
-    cv.fill_rect(x + 100, y + 16, 10, 8, WHITE)
-    cv.fill_rect(x + 80, y + 32, 10, 12, WHITE)
-    cv.line(x + 81, y + 39, x + 84, y + 42, GREEN, 2)
-    cv.line(x + 84, y + 42, x + 89, y + 34, GREEN, 2)
-    cv.fill_rect(x + 100, y + 32, 10, 12, WHITE)
-    cv.line(x + 101, y + 39, x + 104, y + 42, GREEN, 2)
-    cv.line(x + 104, y + 42, x + 109, y + 34, GREEN, 2)
-    person(cv, x + 50, y + h - 4, 22, (220, 220, 220), (60, 60, 80))
-    cv.fill_rect(x + 42, y + h - 30, 12, 14, WHITE)
-    cv.line(x + 44, y + h - 22, x + 47, y + h - 19, GREEN, 2)
-    cv.line(x + 47, y + h - 19, x + 52, y + h - 27, GREEN, 2)
-    person(cv, x + 150, y + h - 4, 20, (255, 140, 40), (50, 50, 60))
-    cv.fill_rect(x + 142, y + h - 28, 12, 14, WHITE)
-    cv.line(x + 144, y + h - 20, x + 147, y + h - 17, GREEN, 2)
-    cv.line(x + 147, y + h - 17, x + 152, y + h - 25, GREEN, 2)
-    person(cv, x + 34, y + h - 4, 19, (50, 90, 170), (40, 40, 50))
-    cv.fill_rect(x + 26, y + h - 28, 12, 14, WHITE)
-    cv.line(x + 28, y + h - 20, x + 31, y + h - 17, GREEN, 2)
-    cv.line(x + 31, y + h - 17, x + 36, y + h - 25, GREEN, 2)
-    person(cv, x + 132, y + h - 4, 18, (40, 140, 90), (60, 60, 70))
-    cv.fill_rect(x + 6, y + 8, 2, 20, (120, 90, 60))
-    cv.fill_rect(x + 8, y + 8, 14, 9, (198, 40, 40))
-    cv.circle(x + 15, y + 12, 2, (255, 220, 90))
-    cv.circle(x + 170, y + 12, 5, (255, 220, 90))
-    cv.line(x + 184, y + 46, x + 184, y + 20, (120, 90, 55), 3)
-    for dx, dy in ((-12, -8), (-8, -14), (0, -16), (8, -14), (12, -8)):
-        cv.line(x + 184, y + 22, x + 184 + dx, y + 22 + dy, (40, 140, 70), 2)
-    cv.reset_clip()
+def sc_hormuz(x, y, w, h):
+    _sky(x, y, w, h, (178, 214, 235), (210, 232, 240))
+    circle(x + w - 34, y + 20, 14, (255, 220, 120))
+    _cloud(x + 60, y + 16, 22)
+    # sea
+    rect(x, y + h - 34, w, 34, SEA)
+    rect(x, y + h - 34, w, 3, SEA2)
+    for wy in (y + h - 26, y + h - 18, y + h - 10):
+        for wx in range(x + 8, x + w - 8, 34):
+            line(wx, wy, wx + 16, wy, (200, 225, 240), 1)
+    # tanker hull
+    poly([(x + 14, y + h - 52), (x + w - 14, y + h - 52),
+          (x + w - 30, y + h - 34), (x + 30, y + h - 34)], (178, 34, 34))
+    rect(x + 14, y + h - 52, w - 28, 4, (140, 20, 20))
+    # bridge + mast
+    rect(x + w - 78, y + h - 84, 46, 32, (240, 240, 240))
+    rect(x + w - 74, y + h - 80, 38, 8, (40, 60, 90))
+    rect(x + w - 58, y + h - 96, 4, 12, (90, 90, 90))
+    circle(x + w - 56, y + h - 98, 3, (255, 60, 60))
+    # containers, two rows
+    cols = [(26, 95, 180), (30, 125, 50), (232, 200, 90), (240, 240, 240),
+            (192, 57, 43), (26, 95, 180), (30, 125, 50)]
+    for r in range(2):
+        for i in range(7):
+            cx = x + 24 + i * 36
+            cy = y + h - 84 + r * 16
+            rect(cx, cy, 32, 14, cols[i])
+            line(cx + 16, cy, cx + 16, cy + 14, (0, 0, 0), 1)
+    # smoke + flame at the stern, second plume by the bridge
+    _smoke(x + 52, y + 44, 30)
+    _smoke(x + w - 62, y + 42, 24)
+    _flame(x + 52, y + h - 52, 34)
+    # hull portholes
+    for px in range(x + 72, x + w - 92, 22):
+        circle(px, y + h - 42, 3, (240, 240, 240))
+    # rescue helicopter overhead
+    ellipse(x + 150, y + 14, 14, 5, (40, 40, 40))
+    line(x + 164, y + 14, x + 184, y + 10, (40, 40, 40), 2)
+    line(x + 132, y + 8, x + 168, y + 8, (30, 30, 30), 2)
+    line(x + 138, y + 20, x + 162, y + 20, (30, 30, 30), 1)
+    # gulls
+    line(x + 218, y + 24, x + 224, y + 20, (60, 60, 60), 1)
+    line(x + 224, y + 20, x + 230, y + 24, (60, 60, 60), 1)
+    line(x + 246, y + 18, x + 251, y + 15, (60, 60, 60), 1)
+    line(x + 251, y + 15, x + 256, y + 18, (60, 60, 60), 1)
+    # oil slick
+    ellipse(x + 120, y + h - 12, 46, 6, (20, 20, 30))
+    # lifeboat with two crew
+    poly([(x + 150, y + h - 22), (x + 196, y + h - 22), (x + 188, y + h - 12),
+          (x + 158, y + h - 12)], (230, 126, 34))
+    rect(x + 150, y + h - 22, 46, 3, (255, 255, 255))
+    person(x + 166, y + h - 22, 13, (255, 220, 120), (40, 40, 40))
+    person(x + 184, y + h - 22, 13, (30, 125, 50), (40, 40, 40))
+    # life-ring in the water
+    circle(x + 232, y + h - 14, 8, (230, 126, 34))
+    circle(x + 232, y + h - 14, 4, SEA)
+    # tugboat coming to help + splash by the lifeboat
+    poly([(x + 258, y + h - 20), (x + 292, y + h - 20), (x + 286, y + h - 12),
+          (x + 264, y + h - 12)], (30, 60, 90))
+    rect(x + 268, y + h - 28, 12, 8, (240, 240, 240))
+    circle(x + 274, y + h - 32, 3, (150, 150, 150))
+    circle(x + 148, y + h - 16, 2, (255, 255, 255))
+    circle(x + 198, y + h - 16, 2, (255, 255, 255))
 
 
-def scene_google(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (206, 220, 236))
-    cv.fill_rect(x + 14, y + 8, 168, 46, (52, 62, 84))
-    cv.fill_rect(x + 14, y + 8, 168, 4, (70, 82, 110))
-    win_cols = [(66, 133, 244), (234, 67, 53), (251, 188, 5), (52, 168, 83)]
+def sc_gaza(x, y, w, h):
+    _sky(x, y, w, h, (150, 160, 172), (170, 178, 186))
+    # rain
+    for rx in range(x + 12, x + w - 8, 26):
+        line(rx, y + 6, rx - 5, y + 22, (200, 210, 220), 1)
+        line(rx + 12, y + 30, rx + 7, y + 46, (200, 210, 220), 1)
+    # flood water
+    rect(x, y + h - 30, w, 30, (90, 130, 160))
+    for wy in (y + h - 22, y + h - 12):
+        for wx in range(x + 10, x + w - 10, 40):
+            line(wx, wy, wx + 20, wy, (200, 225, 240), 1)
+    # tents on higher ground
+    for tx in (x + 30, x + 120, x + 210, x + 280):
+        tri(tx, y + h - 30, tx + 34, y + h - 72, tx + 68, y + h - 30,
+            (222, 198, 150))
+        tri(tx + 24, y + h - 30, tx + 34, y + h - 52, tx + 44, y + h - 30,
+            (120, 90, 60))
+        line(tx + 34, y + h - 72, tx + 34, y + h - 78, (90, 70, 50), 2)
+        line(tx + 34, y + h - 70, tx + 6, y + h - 30, (150, 125, 95), 1)
+        line(tx + 34, y + h - 70, tx + 62, y + h - 30, (150, 125, 95), 1)
+        tri(tx + 28, y + h - 30, tx + 34, y + h - 46, tx + 40, y + h - 30,
+            (90, 65, 45))
+    # clothesline strung between the first two tents + more rain
+    line(x + 64, y + h - 78, x + 154, y + h - 78, (90, 70, 50), 1)
+    rect(x + 80, y + h - 78, 9, 11, (192, 57, 43))
+    rect(x + 102, y + h - 78, 9, 11, (26, 95, 180))
+    rect(x + 124, y + h - 78, 9, 11, (232, 200, 90))
+    for rx in range(x + 20, x + w - 8, 26):
+        line(rx, y + 50, rx - 5, y + 66, (200, 210, 220), 1)
+    # wading figures
+    person(x + 96, y + h - 8, 16, (192, 57, 43), (40, 40, 40))
+    person(x + 168, y + h - 8, 14, (26, 95, 180), (40, 40, 40))
+    person(x + 236, y + h - 8, 15, (232, 200, 90), (60, 60, 60))
+    person(x + 300, y + h - 8, 12, (30, 125, 50), (40, 40, 40))
+    person(x + 130, y + h - 8, 11, (120, 60, 140), (40, 40, 40))
+    person(x + 182, y + h - 8, 9, (255, 255, 255), (40, 40, 40))
+    # sandbag rows
+    for sx in (x + 60, x + 78, x + 96):
+        circle(sx, y + h - 34, 5, (150, 125, 95))
+    for sx in (x + 200, x + 218, x + 236):
+        circle(sx, y + h - 34, 5, (150, 125, 95))
+    for sx in (x + 150, x + 168, x + 186):
+        circle(sx, y + h - 34, 5, (140, 115, 85))
+    # floating plank + heads in the water
+    rect(x + 140, y + h - 16, 34, 5, (160, 120, 80))
+    rect(x + 226, y + h - 20, 26, 5, (150, 110, 70))
+    circle(x + 260, y + h - 18, 4, (232, 190, 150))
+    circle(x + 290, y + h - 20, 4, (200, 160, 120))
+    # floating barrel
+    ellipse(x + 60, y + h - 14, 8, 5, (40, 80, 120))
+    rect(x + 54, y + h - 18, 12, 3, (30, 60, 100))
+
+def _contrail(x0, y0, x1, y1, w0, c=(235, 242, 248)):
+    # tapering exhaust band: wide w0 at the jet, a 1px point at the far end
+    poly([(x0, y0 - w0 // 2), (x0, y0 + w0 // 2),
+          (x1, y1 + 1), (x1, y1 - 1)], c)
+
+
+def _fighter(x, y, s, c=(52, 58, 64), up=1.0, dn=1.0, tilt=0, mark=None):
+    # planform fighter silhouette, nose at (x, y), pointing right, length s.
+    # tilt: tail drops by `tilt` px (nose-up climbing attitude).
+    # up/dn scale the upper/lower wing span (banking).
+    def pt(fx, fy):
+        return (x + int(fx * s), y + int(fy * s) + int(tilt * (-fx)))
+    # main delta wings, swept back
+    poly([pt(-0.28, -0.02), pt(-0.62, -0.34 * up), pt(-0.90, -0.30 * up),
+          pt(-0.80, -0.03)], c)
+    poly([pt(-0.28, 0.02), pt(-0.62, 0.34 * dn), pt(-0.90, 0.30 * dn),
+          pt(-0.80, 0.03)], c)
+    # twin tail fins
+    poly([pt(-0.84, -0.03), pt(-0.99, -0.17), pt(-0.96, -0.03)], c)
+    poly([pt(-0.84, 0.03), pt(-0.99, 0.17), pt(-0.96, 0.03)], c)
+    # long dart fuselage: pointed nose, flat tail (never a diamond)
+    poly([pt(0, 0), pt(-0.55, -0.055), pt(-1.0, -0.05),
+          pt(-1.0, 0.05), pt(-0.55, 0.055)], c)
+    # canopy hump
+    ellipse(x + int(-0.30 * s), y + int(tilt * 0.30),
+            max(2, int(s * 0.10)), max(2, int(s * 0.05)), (178, 214, 235))
+    # engine exhaust glow
+    circle(x - s - 1, y + tilt, max(2, int(s * 0.05)), (255, 160, 60))
+    circle(x - s - 1, y + tilt, max(1, int(s * 0.028)), (255, 220, 120))
+    if mark:
+        # red roundel on the upper wing (Japanese interceptor)
+        circle(x + int(-0.55 * s),
+               y + int(-0.18 * up * s) + int(tilt * 0.55), 3, (192, 57, 43))
+
+
+def sc_jets(x, y, w, h):
+    _sky(x, y, w, h, (150, 196, 224), (196, 222, 236))
+    circle(x + 24, y + 14, 11, (255, 226, 130))
+    _cloud(x + 120, y + 12, 18)
+    # sea strip
+    rect(x, y + h - 16, w, 16, SEA)
+    for wx in range(x + 6, x + w - 6, 28):
+        line(wx, y + h - 8, wx + 14, y + h - 8, (200, 225, 240), 1)
+    # lead Chinese jet banking left, twin tapering contrails
+    _contrail(x + 70, y + 17, x + 26, y + 15, 6)
+    _contrail(x + 70, y + 21, x + 30, y + 21, 4)
+    _fighter(x + 112, y + 18, 42, (52, 58, 64), up=1.15, dn=0.85)
+    # second Chinese jet, lower right, banking right
+    _contrail(x + 114, y + 31, x + 82, y + 29, 5)
+    _fighter(x + 150, y + 30, 36, (72, 80, 88), up=0.85, dn=1.15)
+    # Japanese interceptor climbing in from lower left, red roundel
+    _contrail(x + 52, y + 42, x + 26, y + 46, 5)
+    _fighter(x + 84, y + 36, 32, (150, 166, 182), up=1.0, dn=0.85, tilt=6,
+            mark=True)
+    # distant fourth jet, high left
+    _contrail(x + 102, y + 8, x + 88, y + 8, 3)
+    _fighter(x + 118, y + 8, 16, (96, 104, 112))
+    _cloud(x + 30, y + 42, 12)
+    for gy in range(y + h - 14, y + h, 4):
+        line(x + 20, gy, x + 30, gy, (255, 240, 180), 1)
+    # patrol ship on the sea
+    poly([(x + 100, y + h - 10), (x + 126, y + h - 10), (x + 122, y + h - 4),
+          (x + 104, y + h - 4)], (90, 95, 100))
+    line(x + 112, y + h - 18, x + 112, y + h - 10, (60, 60, 60), 1)
+    rect(x + 112, y + h - 18, 8, 5, (192, 57, 43))
+    # island with Japanese flag
+    poly([(x + 150, y + h - 16), (x + 162, y + h - 28), (x + 176, y + h - 16)],
+         (110, 170, 90))
+    rect(x + 168, y + h - 44, 2, 16, (90, 90, 90))
+    rect(x + 170, y + h - 44, 14, 9, (255, 255, 255))
+    circle(x + 177, y + h - 39, 3, (192, 57, 43))
+
+
+def sc_india(x, y, w, h):
+    _sky(x, y, w, h, (178, 214, 235), (222, 234, 242))
+    # parliament: steps, hall, dome, columns
+    rect(x + 30, y + h - 14, w - 60, 6, (150, 140, 120))
+    rect(x + 36, y + h - 20, w - 72, 6, (170, 160, 140))
+    rect(x + 44, y + h - 48, w - 88, 28, (232, 222, 196))
+    for cx in range(x + 56, x + w - 56, 20):
+        rect(cx, y + h - 46, 6, 26, (250, 244, 222))
+    rect(x + w // 2 - 14, y + h - 66, 28, 18, (232, 222, 196))
+    circle(x + w // 2, y + h - 66, 16, (210, 196, 160))
+    rect(x + w // 2 - 2, y + h - 88, 4, 8, (180, 160, 120))
+    circle(x + w // 2, y + h - 90, 3, (232, 200, 90))
+    # door
+    rect(x + w // 2 - 6, y + h - 32, 12, 12, (90, 70, 50))
+    # small arched windows on the dome
+    rect(x + w // 2 - 11, y + h - 70, 4, 6, (90, 70, 50))
+    rect(x + w // 2 - 2, y + h - 72, 4, 6, (90, 70, 50))
+    rect(x + w // 2 + 7, y + h - 70, 4, 6, (90, 70, 50))
+    # Indian flag
+    rect(x + 14, y + 8, 2, 26, (90, 90, 90))
+    rect(x + 16, y + 8, 20, 5, (255, 153, 51))
+    rect(x + 16, y + 13, 20, 5, (255, 255, 255))
+    rect(x + 16, y + 18, 20, 5, (19, 136, 8))
+    circle(x + 26, y + 15, 2, (0, 56, 147))
+    # voters + ballot box
+    rect(x + w - 46, y + h - 26, 22, 18, (120, 80, 40))
+    rect(x + w - 42, y + h - 30, 14, 4, (90, 60, 30))
+    person(x + 34, y + h - 2, 13, (192, 57, 43), (40, 40, 40))
+    person(x + 58, y + h - 2, 12, (26, 95, 180), (40, 40, 40))
+    person(x + 82, y + h - 2, 13, (30, 125, 50), (40, 40, 40))
+    person(x + 106, y + h - 2, 12, (232, 200, 90), (60, 60, 60))
+    person(x + 14, y + h - 2, 12, (120, 60, 140), (40, 40, 40))
+    person(x + 126, y + h - 2, 11, (30, 125, 50), (40, 40, 40))
+    # queue rope in front of the hall + second flag
+    line(x + 20, y + h - 22, x + 122, y + h - 22, (120, 90, 60), 1)
+    rect(x + 20, y + h - 30, 2, 10, (90, 70, 50))
+    rect(x + 120, y + h - 30, 2, 10, (90, 70, 50))
+    rect(x + w - 20, y + 8, 2, 26, (90, 90, 90))
+    rect(x + w - 18, y + 8, 16, 5, (255, 153, 51))
+    rect(x + w - 18, y + 13, 16, 5, (255, 255, 255))
+    rect(x + w - 18, y + 18, 16, 5, (19, 136, 8))
+    circle(x + w - 10, y + 15, 2, (0, 56, 147))
+
+
+def sc_riyadh(x, y, w, h):
+    _sky(x, y, w, h, (168, 186, 204), (200, 212, 222))
+    # skyline
+    rect(x + 6, y + h - 34, 26, 34, (120, 128, 136))
+    rect(x + 36, y + h - 44, 30, 44, (100, 108, 118))
+    rect(x + 150, y + h - 38, 28, 38, (120, 128, 136))
+    rect(x + 182, y + h - 30, 10, 30, (110, 118, 128))
+    for bx in (x + 10, x + 42, x + 156, x + 184):
+        for wy in range(y + h - 30, y + h - 6, 9):
+            rect(bx, wy, 5, 5, (255, 230, 130))
+    # blue tower with damage hole + crack
+    rect(x + 76, y + h - 62, 58, 62, (26, 95, 180))
+    rect(x + 76, y + h - 62, 58, 5, (18, 70, 140))
+    for wy in range(y + h - 52, y + h - 8, 10):
+        for wx in (x + 82, x + 96, x + 110, x + 124):
+            rect(wx, wy, 7, 5, (255, 230, 130))
+    circle(x + 108, y + h - 40, 9, (20, 20, 26))
+    line(x + 100, y + h - 48, x + 116, y + h - 32, (20, 20, 26), 2)
+    line(x + 116, y + h - 48, x + 100, y + h - 32, (20, 20, 26), 2)
+    # smoke wisp off the damage
+    circle(x + 112, y + h - 56, 5, (150, 150, 150))
+    circle(x + 120, y + h - 64, 4, (165, 165, 165))
+    circle(x + 104, y + h - 58, 4, (140, 140, 140))
+    circle(x + 118, y + h - 60, 4, (155, 155, 155))
+    # debris on the street + workers
+    poly([(x + 84, y + h), (x + 92, y + h - 8), (x + 100, y + h)], (90, 80, 70))
+    poly([(x + 130, y + h), (x + 136, y + h - 6), (x + 142, y + h)], (90, 80, 70))
+    person(x + 52, y + h - 2, 12, (230, 126, 34), (40, 40, 40))
+    person(x + 160, y + h - 2, 13, (30, 125, 50), (40, 40, 40))
+    person(x + 176, y + h - 2, 12, (192, 57, 43), (40, 40, 40))
+    # red car + street lamp + firefighter with hose
+    rect(x + 8, y + h - 10, 20, 7, (192, 57, 43))
+    rect(x + 12, y + h - 15, 10, 5, (178, 214, 235))
+    circle(x + 13, y + h - 2, 2, (30, 30, 30))
+    circle(x + 24, y + h - 2, 2, (30, 30, 30))
+    line(x + 170, y + h - 26, x + 170, y + h - 8, (60, 60, 60), 2)
+    circle(x + 170, y + h - 28, 3, (255, 230, 130))
+    person(x + 66, y + h - 2, 12, (220, 40, 30), (40, 40, 40))
+    line(x + 66, y + h - 10, x + 84, y + h - 30, (30, 30, 30), 1)
+
+
+def sc_kim(x, y, w, h):
+    _sky(x, y, w, h, (178, 214, 235), (222, 234, 242))
+    # station roof
+    rect(x, y + 6, w, 6, (90, 70, 50))
+    for px in range(x + 8, x + w - 8, 24):
+        rect(px, y + 12, 4, 8, (90, 70, 50))
+    # station sign + clock on the roof (kept clear of the badge pill)
+    rect(x + 46, y + 2, 52, 11, (240, 240, 240))
+    text(x + 72, y + 11, 'TIANJIN', 9, INK, 'sans_b', 'c')
+    circle(x + 30, y + 8, 5, (255, 255, 255))
+    line(x + 30, y + 8, x + 30, y + 4, INK, 1)
+    line(x + 30, y + 8, x + 34, y + 8, INK, 1)
+    # green train, five carriages
+    for i in range(5):
+        cx = x + 8 + i * 36
+        rect(cx, y + h - 34, 32, 22, (30, 110, 60))
+        rect(cx, y + h - 34, 32, 4, (20, 80, 44))
+        for wx in range(cx + 5, cx + 28, 9):
+            rect(wx, y + h - 30, 6, 7, (220, 235, 245))
+        circle(cx + 8, y + h - 10, 3, (30, 30, 30))
+        circle(cx + 24, y + h - 10, 3, (30, 30, 30))
+    # track + platform
+    rect(x, y + h - 8, w, 3, (120, 110, 100))
+    rect(x, y + h - 5, w, 5, (170, 160, 140))
+    # flags
+    for fx in (x + 20, x + w - 26):
+        rect(fx, y + 16, 2, 16, (90, 90, 90))
+        rect(fx + 2, y + 16, 14, 9, (192, 57, 43))
+    # people on the platform
+    person(x + 60, y + h - 5, 12, (192, 57, 43), (40, 40, 40))
+    person(x + 130, y + h - 5, 12, (26, 95, 180), (40, 40, 40))
+    person(x + 152, y + h - 5, 11, (232, 200, 90), (60, 60, 60))
+    person(x + 36, y + h - 5, 11, (30, 125, 50), (40, 40, 40))
+    person(x + 96, y + h - 5, 11, (232, 200, 90), (60, 60, 60))
+    # luggage cart with suitcases
+    rect(x + 170, y + h - 14, 20, 8, (120, 90, 60))
+    rect(x + 172, y + h - 22, 8, 8, (192, 57, 43))
+    rect(x + 182, y + h - 20, 7, 6, (26, 95, 180))
+    circle(x + 176, y + h - 5, 2, (30, 30, 30))
+    circle(x + 186, y + h - 5, 2, (30, 30, 30))
+
+
+def sc_nepal(x, y, w, h):
+    _sky(x, y, w, h, (160, 196, 222), (205, 224, 238))
+    # mountains with snow caps
+    tri(x - 10, y + h - 22, x + 46, y - 2, x + 100, y + h - 22, (110, 130, 155))
+    tri(x + 30, y + h - 22, x + 46, y - 2, x + 62, y + h - 22, (245, 248, 250))
+    tri(x + 70, y + h - 22, x + 130, y + 6, x + 190, y + h - 22, (130, 148, 170))
+    tri(x + 118, y + h - 22, x + 130, y + 6, x + 142, y + h - 22, (245, 248, 250))
+    # landslide scar on the right peak + a cloud
+    tri(x + 138, y + h - 22, x + 148, y + 22, x + 160, y + h - 22,
+        (160, 130, 90))
+    _cloud(x + 168, y + 10, 10)
+    # houses
+    for hx, hw in ((x + 14, 26), (x + 52, 24), (x + 96, 26), (x + 140, 24), (x + 168, 22)):
+        rect(hx, y + h - 40, hw, 18, (222, 205, 170))
+        tri(hx - 2, y + h - 40, hx + hw // 2, y + h - 52, hx + hw + 2, y + h - 40,
+            (176, 58, 46))
+        rect(hx + hw // 2 - 3, y + h - 32, 6, 10, (90, 70, 50))
+    # flood water
+    rect(x, y + h - 22, w, 22, (90, 130, 160))
+    for wy in (y + h - 14, y + h - 6):
+        for wx in range(x + 8, x + w - 8, 36):
+            line(wx, wy, wx + 18, wy, (200, 225, 240), 1)
+    # rescue boat with crew
+    poly([(x + 78, y + h - 18), (x + 118, y + h - 18), (x + 110, y + h - 8),
+          (x + 86, y + h - 8)], (230, 126, 34))
+    person(x + 98, y + h - 18, 12, (255, 220, 120), (40, 40, 40))
+    # second boat + extra ripple row in the gaps
+    poly([(x + 138, y + h - 16), (x + 164, y + h - 16), (x + 158, y + h - 8),
+          (x + 144, y + h - 8)], (30, 125, 50))
+    person(x + 151, y + h - 16, 10, (255, 220, 120), (40, 40, 40))
+    for wx in list(range(x + 8, x + 70, 30)) + list(range(x + 126, x + w - 8, 30)):
+        line(wx, y + h - 18, wx + 14, y + h - 18, (200, 225, 240), 1)
+    # red flag on the middle house roof
+    line(x + 109, y + h - 52, x + 109, y + h - 62, (90, 90, 90), 1)
+    rect(x + 109, y + h - 62, 10, 6, (192, 57, 43))
+    # people on roofs
+    person(x + 26, y + h - 40, 11, (192, 57, 43), (40, 40, 40))
+    person(x + 110, y + h - 40, 11, (26, 95, 180), (40, 40, 40))
+    person(x + 152, y + h - 40, 10, (30, 125, 50), (40, 40, 40))
+
+def sc_heatwave(x, y, w, h):
+    _sky(x, y, w, h, (255, 214, 120), (255, 236, 170))
+    # blazing sun with rays
+    circle(x + 42, y + 22, 22, (255, 220, 120))
+    circle(x + 42, y + 22, 18, (255, 200, 40))
+    circle(x + 42, y + 22, 13, (255, 226, 90))
+    for ang in range(0, 360, 30):
+        a = math.radians(ang)
+        line(x + 42 + int(22 * math.cos(a)), y + 22 + int(22 * math.sin(a)),
+             x + 42 + int(30 * math.cos(a)), y + 22 + int(30 * math.sin(a)),
+             (255, 180, 40), 2)
+    _cloud(x + 140, y + 12, 18, (255, 250, 240))
+    # beach + sea
+    rect(x, y + h - 22, w, 22, SAND)
+    rect(x, y + h - 30, w, 8, SEA)
+    for wx in range(x + 8, x + w - 8, 30):
+        line(wx, y + h - 26, wx + 14, y + h - 26, (220, 235, 245), 1)
+    # big thermometer
+    rect(x + 92, y + 8, 14, 46, (255, 255, 255))
+    rect_outline(x + 92, y + 8, 14, 46, (90, 90, 90), 1)
+    rect(x + 96, y + 18, 6, 32, (220, 40, 30))
+    circle(x + 99, y + 56, 8, (220, 40, 30))
+    circle(x + 99, y + 56, 4, (255, 120, 100))
+    for ty in (y + 16, y + 28, y + 40):
+        line(x + 106, ty, x + 112, ty, (90, 90, 90), 1)
+    # umbrella + sunbathers
+    line(x + 150, y + h - 44, x + 150, y + h - 22, (120, 80, 40), 2)
+    poly([(x + 132, y + h - 44), (x + 150, y + h - 58), (x + 168, y + h - 44)],
+         (192, 57, 43))
+    person(x + 138, y + h - 2, 12, (26, 95, 180), (40, 40, 40))
+    person(x + 168, y + h - 2, 11, (30, 125, 50), (40, 40, 40))
+    person(x + 34, y + h - 2, 12, (232, 200, 90), (60, 60, 60))
+    # second umbrella, lifeguard tower, beach ball, towel, swimmer
+    line(x + 20, y + h - 40, x + 20, y + h - 22, (120, 80, 40), 2)
+    poly([(x + 8, y + h - 40), (x + 20, y + h - 50), (x + 32, y + h - 40)],
+         (30, 125, 50))
+    line(x + 178, y + h - 44, x + 178, y + h - 22, (120, 80, 40), 2)
+    line(x + 186, y + h - 44, x + 186, y + h - 22, (120, 80, 40), 2)
+    rect(x + 174, y + h - 48, 16, 5, (120, 80, 40))
+    rect(x + 172, y + h - 56, 20, 4, (192, 57, 43))
+    circle(x + 60, y + h - 10, 6, (255, 255, 255))
+    circle(x + 60, y + h - 10, 3, (192, 57, 43))
+    rect(x + 108, y + h - 12, 22, 8, (26, 95, 180))
+    line(x + 108, y + h - 8, x + 130, y + h - 8, (255, 255, 255), 1)
+    circle(x + 70, y + h - 28, 4, (232, 190, 150))
+    ellipse(x + 70, y + h - 24, 9, 4, (30, 125, 50))
+    # heat haze shimmering over the sand
+    for hx in (x + 76, x + 120, x + 140):
+        line(hx, y + h - 36, hx + 4, y + h - 42, (255, 255, 255), 1)
+        line(hx + 4, y + h - 42, hx + 8, y + h - 36, (255, 255, 255), 1)
+
+
+def sc_trump(x, y, w, h):
+    _sky(x, y, w, h, (178, 214, 235), (222, 234, 242))
+    # green lawn at the base
+    rect(x, y + h - 8, w, 8, (90, 160, 80))
+    # White House: base, pediment, six columns, flag
+    rect(x + 24, y + h - 34, w - 48, 26, (248, 248, 246))
+    tri(x + 62, y + h - 52, x + w // 2, y + h - 66, x + w - 62, y + h - 52,
+        (240, 240, 238))
+    for cx in range(x + 34, x + w - 40, 22):
+        rect(cx, y + h - 52, 7, 26, (230, 230, 228))
+    # windows between the columns
+    for cx in (x + 34, x + 56, x + 78, x + 100, x + 122, x + 144):
+        rect(cx + 12, y + h - 46, 6, 10, (60, 80, 110))
+    rect(x + w // 2 - 6, y + h - 26, 12, 18, (90, 70, 50))
+    rect(x + w // 2 - 2, y + h - 78, 2, 14, (90, 90, 90))
+    rect(x + w // 2, y + h - 78, 22, 12, (192, 57, 43))
+    for sy in range(y + h - 76, y + h - 66, 2):
+        rect(x + w // 2, sy, 22, 1, (255, 255, 255))
+    circle(x + w // 2 + 5, y + h - 72, 2, (26, 95, 180))
+    # motorcade car
+    poly([(x + 128, y + h - 14), (x + 134, y + h - 22), (x + 168, y + h - 22),
+          (x + 178, y + h - 14)], (20, 20, 20))
+    rect(x + 128, y + h - 14, 50, 6, (20, 20, 20))
+    rect(x + 140, y + h - 21, 12, 6, (178, 214, 235))
+    rect(x + 156, y + h - 21, 12, 6, (178, 214, 235))
+    circle(x + 138, y + h - 6, 4, (40, 40, 40))
+    circle(x + 168, y + h - 6, 4, (40, 40, 40))
+    # people + money bag
+    person(x + 36, y + h - 2, 13, (26, 95, 180), (40, 40, 40))
+    person(x + 60, y + h - 2, 12, (192, 57, 43), (40, 40, 40))
+    ellipse(x + 104, y + h - 8, 9, 7, (150, 120, 70))
+    rect(x + 100, y + h - 18, 8, 5, (120, 95, 50))
+    person(x + 88, y + h - 2, 12, (30, 125, 50), (40, 40, 40))
+    # second motorcade car + flag pole on the lawn
+    poly([(x + 4, y + h - 12), (x + 8, y + h - 18), (x + 20, y + h - 18),
+          (x + 24, y + h - 12)], (40, 40, 40))
+    rect(x + 4, y + h - 12, 20, 5, (40, 40, 40))
+    circle(x + 9, y + h - 6, 2, (20, 20, 20))
+    circle(x + 19, y + h - 6, 2, (20, 20, 20))
+    line(x + 30, y + 8, x + 30, y + h - 10, (90, 90, 90), 2)
+    rect(x + 30, y + 8, 18, 10, (192, 57, 43))
+    for sy in range(y + 10, y + 18, 2):
+        rect(x + 30, sy, 18, 1, (255, 255, 255))
+    circle(x + 35, y + 13, 2, (26, 95, 180))
+
+
+def sc_google(x, y, w, h):
+    _sky(x, y, w, h, (178, 214, 235), (222, 234, 242))
+    # data-centre building with server lights, three rows
+    rect(x + 12, y + 8, w - 24, 40, (40, 48, 58))
+    rect(x + 12, y + 8, w - 24, 4, (26, 32, 40))
     for r in range(3):
-        for c in range(8):
-            wx = x + 22 + c * 19
-            wy = y + 15 + r * 14
-            cv.fill_rect(wx, wy, 13, 9, win_cols[(r * 8 + c) % 4])
-    cv.fill_rect(x + 14, y + 57, 168, 3, (40, 48, 66))
-    for fx in range(x + 8, x + 190, 10):
-        cv.vline(fx, y + 60, y + 72, (120, 125, 135))
-    cv.hline(x + 8, x + 190, y + 60, (120, 125, 135))
-    cv.fill_rect(x + 24, y + h - 18, 66, 18, (200, 200, 200))
-    cv.fill_rect(x + 24, y + h - 18, 66, 3, BLUE)
-    cv.fill_rect(x + 30, y + h - 14, 20, 9, (66, 133, 244))
-    cv.fill_rect(x + 72, y + h - 16, 14, 7, (140, 200, 230))
-    cv.circle(x + 34, y + h - 2, 3, BLACK)
-    cv.circle(x + 82, y + h - 2, 3, BLACK)
-    cv.circle(x + 58, y + h - 2, 3, BLACK)
-    cv.fill_rect(x + 110, y + 40, 22, 12, (150, 100, 55))
-    cv.fill_rect(x + 114, y + 44, 14, 5, (200, 200, 200))
-    person(cv, x + 150, y + h - 4, 18, (255, 200, 60), (60, 60, 70))
-    person(cv, x + 170, y + h - 4, 16, (240, 240, 240), (50, 50, 60))
-    person(cv, x + 130, y + h - 4, 17, (40, 140, 70), (40, 40, 50))
-    cv.reset_clip()
+        for i in range(8):
+            lx = x + 22 + i * 20
+            ly = y + 16 + r * 10
+            rect(lx, ly, 12, 6, [(26, 95, 180), (30, 125, 50),
+                                 (232, 200, 90), (192, 57, 43)][(r + i) % 4])
+    # rack dividers + power pole feeding the building
+    for i in range(9):
+        line(x + 20 + i * 20, y + 14, x + 20 + i * 20, y + 44, (20, 24, 30), 1)
+    line(x + 8, y + 10, x + 8, y + h - 30, (60, 60, 60), 2)
+    line(x + 2, y + 14, x + 14, y + 14, (60, 60, 60), 2)
+    line(x + 8, y + 16, x + 60, y + 10, (90, 90, 90), 1)
+    # fence
+    for fx in range(x + 12, x + w - 12, 18):
+        rect(fx, y + h - 26, 2, 12, (90, 90, 90))
+    rect(x + 12, y + h - 26, w - 24, 2, (90, 90, 90))
+    # delivery truck at the gate
+    rect(x + 120, y + h - 26, 44, 18, (240, 240, 240))
+    rect(x + 164, y + h - 22, 16, 14, (26, 95, 180))
+    rect(x + 168, y + h - 20, 8, 6, (178, 214, 235))
+    circle(x + 132, y + h - 6, 4, (40, 40, 40))
+    circle(x + 152, y + h - 6, 4, (40, 40, 40))
+    circle(x + 172, y + h - 6, 4, (40, 40, 40))
+    # branded logo on the truck + second van + a crate
+    circle(x + 142, y + h - 17, 6, (26, 95, 180))
+    text(x + 142, y + h - 14, 'G', 8, WHITE, 'sans_b', 'c')
+    rect(x + 8, y + h - 24, 30, 16, (220, 220, 220))
+    rect(x + 38, y + h - 20, 10, 12, (192, 57, 43))
+    circle(x + 16, y + h - 6, 3, (40, 40, 40))
+    circle(x + 30, y + h - 6, 3, (40, 40, 40))
+    circle(x + 44, y + h - 6, 3, (40, 40, 40))
+    rect(x + 90, y + h - 12, 10, 8, (150, 120, 70))
+    # workers
+    person(x + 34, y + h - 2, 12, (230, 126, 34), (40, 40, 40))
+    person(x + 58, y + h - 2, 13, (26, 95, 180), (40, 40, 40))
+    person(x + 84, y + h - 2, 12, (30, 125, 50), (40, 40, 40))
 
 
-def scene_clipper(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, (10, 14, 30))
-    for sx, sy in ((20, 10), (60, 26), (110, 8), (150, 30), (180, 12), (40, 44), (90, 52), (140, 58), (170, 48),
-                   (8, 60), (76, 14), (128, 44), (186, 34), (100, 68), (56, 64)):
-        cv.circle(x + sx, y + sy, 1, WHITE)
-    cv.circle(x + 14, y + 60, 1, (255, 240, 180))
-    cv.circle(x + 120, y + 18, 2, WHITE)
-    cv.circle(x + 38, y + 48, 28, (52, 110, 180))
-    cv.ellipse(x + 28, y + 38, 14, 8, (70, 160, 90))
-    cv.ellipse(x + 46, y + 58, 11, 7, (70, 160, 90))
-    cv.ellipse(x + 30, y + 42, 10, 6, (90, 180, 110))
-    cv.ellipse(x + 44, y + 30, 12, 4, WHITE)
-    cv.ellipse(x + 24, y + 56, 12, 4, WHITE)
-    cv.ellipse(x + 38, y + 66, 10, 3, WHITE)
-    for i in range(14):
-        t = i / 13.0
-        px = x + 70 + int(t * 100)
-        py = y + 50 - int(t * 30) + int(6 * math.sin(t * 3.14))
-        if i % 2 == 0:
-            cv.circle(px, py, 1, (200, 200, 210))
-    px = x + 150
-    py = y + 20
-    cv.fill_rect(px - 26, py - 3, 20, 6, (40, 80, 160))
-    cv.fill_rect(px + 6, py - 3, 20, 6, (40, 80, 160))
-    cv.fill_rect(px - 26, py - 3, 20, 1, (90, 140, 220))
-    cv.fill_rect(px + 6, py - 3, 20, 1, (90, 140, 220))
-    cv.fill_rect(px - 5, py - 6, 10, 12, (212, 175, 55))
-    cv.circle(px + 8, py, 2, (255, 230, 120))
-    cv.line(px - 2, py - 6, px - 2, py - 14, (200, 200, 210), 1)
-    cv.circle(px - 2, py - 15, 2, (255, 255, 255))
-    cv.reset_clip()
+def sc_iguana(x, y, w, h):
+    _sky(x, y, w, h, (190, 228, 180), (222, 240, 205))
+    # branch
+    line(x + 6, y + h - 16, x + w - 6, y + h - 26, (120, 90, 60), 4)
+    line(x + 60, y + h - 20, x + 84, y + h - 34, (120, 90, 60), 3)
+    ellipse(x + 150, y + 16, 16, 8, (90, 160, 80))
+    ellipse(x + 40, y + 12, 12, 6, (110, 180, 95))
+    ellipse(x + 120, y + 8, 14, 7, (100, 170, 90))
+    ellipse(x + 20, y + 22, 10, 5, (120, 190, 100))
+    ellipse(x + 176, y + 42, 10, 5, (90, 160, 80))
+    # red flower on the twig
+    circle(x + 84, y + h - 38, 4, (220, 60, 60))
+    circle(x + 79, y + h - 41, 2, (255, 120, 120))
+    circle(x + 89, y + h - 41, 2, (255, 120, 120))
+    circle(x + 84, y + h - 44, 2, (255, 120, 120))
+    # iguana body, head, tail, legs, crest
+    ellipse(x + 88, y + h - 34, 34, 13, (46, 160, 60))
+    circle(x + 122, y + h - 40, 11, (46, 160, 60))
+    circle(x + 126, y + h - 44, 2, (20, 20, 20))
+    tri(x + 118, y + h - 50, x + 122, y + h - 56, x + 126, y + h - 50,
+        (30, 130, 50))
+    line(x + 54, y + h - 34, x + 22, y + h - 22, (38, 140, 55), 5)
+    line(x + 22, y + h - 22, x + 12, y + h - 30, (38, 140, 55), 3)
+    for bx in (x + 66, x + 78, x + 90, x + 102):
+        tri(bx, y + h - 46, bx + 4, y + h - 54, bx + 8, y + h - 46,
+            (30, 130, 50))
+    line(x + 70, y + h - 24, x + 66, y + h - 14, (38, 140, 55), 3)
+    line(x + 106, y + h - 24, x + 110, y + h - 14, (38, 140, 55), 3)
+    # belly line, red dewlap under the chin, tail spikes
+    line(x + 62, y + h - 26, x + 114, y + h - 26, (30, 130, 50), 1)
+    tri(x + 118, y + h - 32, x + 126, y + h - 20, x + 132, y + h - 32,
+        (220, 80, 60))
+    tri(x + 40, y + h - 28, x + 44, y + h - 36, x + 48, y + h - 28,
+        (30, 130, 50))
+    tri(x + 28, y + h - 24, x + 32, y + h - 32, x + 36, y + h - 24,
+        (30, 130, 50))
+    # baby iguana on the branch
+    ellipse(x + 40, y + h - 24, 14, 6, (60, 170, 70))
+    circle(x + 54, y + h - 26, 5, (60, 170, 70))
+    circle(x + 56, y + h - 28, 1, (20, 20, 20))
+    line(x + 26, y + h - 24, x + 14, y + h - 20, (50, 150, 60), 2)
+    # spiky virus balls
+    for vx, vy, vr, vc in ((x + 34, y + 26, 9, (150, 60, 160)),
+                           (x + 160, y + 34, 7, (192, 57, 43)),
+                           (x + 146, y + 14, 6, (150, 60, 160)),
+                           (x + 60, y + 14, 5, (150, 60, 160)),
+                           (x + 118, y + 20, 6, (192, 57, 43))):
+        for ang in range(0, 360, 45):
+            a = math.radians(ang)
+            line(vx + int((vr - 1) * math.cos(a)), vy + int((vr - 1) * math.sin(a)),
+                 vx + int((vr + 3) * math.cos(a)), vy + int((vr + 3) * math.sin(a)),
+                 vc, 1)
+        circle(vx, vy, vr, vc)
+        circle(vx - 2, vy - 2, 2, (255, 255, 255))
 
 
-# ---- world map ----
+def sc_clipper(x, y, w, h):
+    rect(x, y, w, h, (8, 12, 24))
+    # stars
+    for sx, sy, sr in ((x + 14, y + 10, 1), (x + 40, y + 22, 1), (x + 70, y + 8, 2),
+                       (x + 96, y + 18, 1), (x + 120, y + 8, 1), (x + 150, y + 20, 2),
+                       (x + 172, y + 12, 1), (x + 30, y + 40, 1), (x + 180, y + 44, 1),
+                       (x + 58, y + 52, 1), (x + 132, y + 50, 1)):
+        circle(sx, sy, sr, (255, 255, 255))
+    # more stars, a bright flare star, the Sun, a comet
+    for sx, sy, sr in ((x + 8, y + 30, 1), (x + 90, y + 6, 1), (x + 110, y + 40, 1),
+                       (x + 80, y + 60, 1), (x + 160, y + 44, 1), (x + 100, y + 56, 1),
+                       (x + 140, y + 8, 1)):
+        circle(sx, sy, sr, (255, 255, 255))
+    circle(x + 120, y + 8, 2, (255, 255, 255))
+    line(x + 114, y + 8, x + 126, y + 8, (255, 255, 255), 1)
+    line(x + 120, y + 2, x + 120, y + 14, (255, 255, 255), 1)
+    circle(x + w - 14, y + 10, 10, (255, 220, 120))
+    circle(x + w - 14, y + 10, 6, (255, 240, 170))
+    circle(x + 100, y + 16, 2, (255, 255, 255))
+    line(x + 100, y + 16, x + 118, y + 10, (200, 210, 220), 1)
+    # big Earth with continents + clouds
+    circle(x + 44, y + 42, 26, (46, 110, 200))
+    circle(x + 38, y + 34, 8, (60, 160, 80))
+    circle(x + 52, y + 48, 7, (60, 160, 80))
+    circle(x + 34, y + 50, 5, (60, 160, 80))
+    circle(x + 56, y + 30, 5, (60, 160, 80))
+    circle(x + 30, y + 44, 4, (60, 160, 80))
+    ellipse(x + 56, y + 40, 8, 3, (240, 248, 255))
+    ellipse(x + 44, y + 30, 12, 4, (240, 248, 255))
+    ellipse(x + 50, y + 52, 10, 3, (240, 248, 255))
+    # trajectory arc of dots
+    for i in range(20):
+        t = i / 19.0
+        ax = x + 76 + int(96 * t)
+        ay = y + 58 - int(26 * math.sin(t * math.pi * 0.9))
+        circle(ax, ay, 1, (200, 210, 220))
+    # probe: gold body, blue solar panels, dish antenna
+    rect(x + 148, y + 22, 16, 10, (232, 200, 90))
+    rect(x + 128, y + 24, 18, 6, (26, 95, 180))
+    rect(x + 166, y + 24, 18, 6, (26, 95, 180))
+    line(x + 156, y + 22, x + 162, y + 12, (200, 200, 200), 2)
+    circle(x + 163, y + 11, 4, (240, 240, 240))
+    line(x + 137, y + 24, x + 137, y + 30, (200, 220, 240), 1)
+    line(x + 175, y + 24, x + 175, y + 30, (200, 220, 240), 1)
+    line(x + 150, y + 26, x + 162, y + 26, (180, 150, 60), 1)
 
-def _proj(lon, lat):
-    return 660 + int(round((lon + 170) * 0.95)), 784 + int(round((75 - lat) * 0.72))
+# -------------------------------------------------------------------- data
+# All 43 stories verified as happening or first reported Thu 3 Dec 2026.
+# The 38 from the submitted v5 keep their exact facts, badges and
+# sources. Four are new for v6 (heatwave, iguana, airline aid, Huang)
+# plus El Nino; Bolivia Zuniga, Newcastle, coal, Chameleone, Kenya oil,
+# Brazil GDP and Fiji drought are deliberately NOT 3 Dec news here.
 
-
-CONTINENTS = [
-    [(-168, 66), (-155, 71), (-140, 70), (-130, 71), (-120, 72), (-110, 73),
-     (-95, 80), (-85, 80), (-80, 73), (-75, 70), (-70, 62), (-65, 60),
-     (-60, 55), (-55, 52), (-60, 47), (-65, 45), (-70, 42), (-75, 38),
-     (-76, 35), (-80, 32), (-81, 26), (-84, 30), (-90, 21), (-95, 19),
-     (-97, 16), (-92, 14), (-86, 12), (-83, 9), (-79, 9), (-77, 7),
-     (-80, 9), (-83, 10), (-86, 13), (-90, 14), (-94, 17), (-97, 19),
-     (-97, 26), (-102, 29), (-108, 31), (-114, 32), (-120, 34), (-124, 40),
-     (-124, 48), (-130, 55), (-140, 60), (-152, 58), (-162, 55), (-168, 60)],
-    [(-80, 10), (-77, 7), (-75, 3), (-78, -2), (-80, -6), (-81, -12),
-     (-78, -18), (-72, -22), (-70, -30), (-70, -40), (-70, -50), (-68, -54),
-     (-66, -50), (-64, -42), (-60, -35), (-55, -30), (-50, -25), (-42, -20),
-     (-38, -15), (-35, -8), (-38, -4), (-42, 0), (-48, 2), (-52, 5),
-     (-58, 8), (-62, 10), (-70, 11), (-75, 10)],
-    [(-10, 37), (-8, 43), (-2, 49), (2, 51), (6, 55), (10, 58), (16, 60),
-     (22, 60), (28, 60), (30, 55), (26, 48), (22, 44), (18, 40), (12, 44),
-     (8, 44), (3, 43), (-1, 38), (-5, 36)],
-    [(-17, 15), (-15, 20), (-10, 28), (-5, 32), (0, 36), (10, 37), (20, 33),
-     (30, 31), (35, 28), (38, 22), (43, 18), (48, 11), (51, 10), (44, 5),
-     (42, 0), (40, -5), (38, -12), (35, -20), (32, -28), (28, -33),
-     (20, -35), (15, -30), (12, -20), (12, -10), (8, -2), (8, 4), (4, 6),
-     (-2, 5), (-8, 5), (-12, 8), (-17, 12)],
-    [(35, 65), (45, 70), (55, 72), (65, 72), (75, 73), (85, 75), (95, 76),
-     (105, 77), (115, 76), (125, 72), (135, 72), (145, 70), (155, 68),
-     (162, 62), (160, 58), (155, 52), (145, 45), (140, 40), (135, 35),
-     (130, 32), (127, 38), (122, 40), (120, 35), (115, 30), (110, 25),
-     (108, 20), (105, 12), (100, 8), (98, 12), (95, 16), (92, 20), (88, 22),
-     (85, 18), (80, 12), (78, 8), (76, 10), (72, 20), (68, 22), (62, 25),
-     (58, 26), (55, 28), (52, 30), (50, 35), (48, 38), (45, 40), (42, 42),
-     (40, 45), (38, 50), (35, 55), (32, 60), (30, 65)],
-    [(113, -22), (114, -30), (118, -35), (124, -33), (130, -32), (136, -35),
-     (140, -38), (146, -39), (150, -37), (153, -32), (150, -26), (146, -20),
-     (142, -14), (136, -12), (132, -11), (126, -14), (122, -17), (118, -20)],
+BIG = [
+    dict(num=1, place='KYIV', badge=('CONFIRMED', GREEN),
+         title=['MISSILE HITS KYIV', 'MALL - 4 KILLED'],
+         sub='Oasis mall - 4 killed, 7 wounded',
+         why=['A crowded mall, hit on a weekday morning.',
+              'The mall sits above a metro station.'],
+         src='Reuters', scene=sc_kyiv),
+    dict(num=2, place='HORMUZ STRAIT', badge=('CLAIM', RED),
+         title=['LNG TANKER HIT IN', 'HORMUZ STRAIT'],
+         sub='LNG carrier hit in the strait',
+         why=['Tankers in the strait are now targets.',
+              'Brent crude jumped past $95 a barrel.'],
+         src='Reuters', scene=sc_hormuz),
+    dict(num=3, place='GAZA', badge=('CONFIRMED', GREEN),
+         title=['STORM FLOODS 20,000', 'GAZA TENTS'],
+         sub='Storm floods 20,000 tents',
+         why=['Families are sheltering in tents, not homes.',
+              '67 sites flooded; a 5-year-old drowned.'],
+         src='Reuters', scene=sc_gaza),
 ]
 
-# (number, lat, lon, spread dx, spread dy)
+SMALL = [
+    dict(num=4, place='EAST CHINA SEA', badge=('OFFICIAL', BLUE),
+         title=['CHINA JETS PATROL', 'JAPAN SCRAMBLES'],
+         sub='Jets patrol, Japan', scene=sc_jets),
+    dict(num=5, place='NEW DELHI', badge=('OFFICIAL', BLUE),
+         title=['INDIA VOTES 850', 'SEATS, 33% WOMEN'],
+         sub='House to 850 seats', scene=sc_india),
+    dict(num=6, place='RIYADH', badge=('OFFICIAL', BLUE),
+         title=['HOUTHI DEBRIS', 'TOWER HIT'],
+         sub='Tower hit, 4 hurt', scene=sc_riyadh),
+    dict(num=7, place='TIANJIN', badge=('CONFIRMED', GREEN),
+         title=["KIM'S CHINA VISIT", 'ENDS IN TIANJIN'],
+         sub='Visit ends in Tianjin', scene=sc_kim),
+    dict(num=8, place='NEPAL', badge=('OFFICIAL', BLUE),
+         title=['NEPAL FLOOD TOLL', 'NOW 5,366'],
+         sub='3,915 declared dead', scene=sc_nepal),
+    dict(num=9, place='SYDNEY', badge=('OFFICIAL', BLUE),
+         title=['HEATWAVE HITS', 'AUSTRALIA 40°C'],
+         sub='40°C, fire ban', scene=sc_heatwave),
+    dict(num=10, place='WASHINGTON', badge=('REPORTED', AMBER),
+         title=['TRUMP: $1.5TN', 'CANNOT BE CUT'],
+         sub='$1.5tn budget', scene=sc_trump),
+    dict(num=11, place='GEORGIA', badge=('REPORTED', AMBER),
+         title=['GOOGLE TO SPEND', '$17BN IN GEORGIA'],
+         sub='Centres in Georgia', scene=sc_google),
+    dict(num=12, place='UTAH', badge=('REPORTED', AMBER),
+         title=['IGUANA PROTEIN', 'CUTS DENGUE'],
+         sub='Cut 10,000-fold', scene=sc_iguana),
+    dict(num=13, place='SPACE', badge=('OFFICIAL', BLUE),
+         title=['EUROPA CLIPPER', 'FLIES BY EARTH'],
+         sub='20:14 UTC, 3,200 km', scene=sc_clipper),
+]
+
+# List rows 14-43: (place, title, source, region). Popularity order.
+LIST = [
+    ('D.C.', 'AR-15 bans may end', 'Reuters', 'NA'),
+    ('DETROIT', 'Recall 704,152', 'AP', 'NA'),
+    ('HORMUZ', 'Tanker mined', 'Reuters', 'ME'),
+    ('HORMUZ', 'Stops 12 drones', 'NYT', 'ME'),
+    ('BERLIN', 'Envoy summoned', 'Reuters', 'EU'),
+    ('D.C.', 'Grilled on chips', 'Reuters', 'NA'),
+    ('D.C.', 'Epstein bill to Trump', 'CNN', 'NA'),
+    ('ISRAEL', 'Eisenkot deal', 'Reuters', 'ME'),
+    ('SEOUL', 'Kim term upheld', 'Reuters', 'AS'),
+    ('PNG', 'Vote fails 81-25', 'Reuters', 'OC'),
+    ('NOVEMBER', 'Month past 2°C', 'AP', 'GL'),
+    ('SUDAN', 'Famine flashing red', 'AP', 'AF'),
+    ('FBI', 'Yadav worked for RAW', 'FBI', 'NA'),
+    ('RUSSIA', 'Petrol down 24%', 'Reuters', 'EU'),
+    ('CHINA', 'Weapons test', 'Pentagon', 'AS'),
+    ('OPENAI', 'GPT-6 saved', 'Reuters', 'NA'),
+    ('PARIS', "Don't blame AI", 'Reuters', 'EU'),
+    ('OSLO', 'Nobel chair ousted', 'CNN', 'EU'),
+    ('NATO', 'Rubio war warning', 'Reuters', 'EU'),
+    ('ARGENTINA', 'BHP $8.7bn', 'Reuters', 'SA'),
+    ('INDIA', 'Jio $480m venture', 'Reuters', 'AS'),
+    ('MALAYSIA', 'PM acquitted', 'Reuters', 'AS'),
+    ('JERUSALEM', 'Bread listed', 'UN', 'ME'),
+    ('LOS ANGELES', 'Bridge opens', 'AP', 'NA'),
+    ('ABU DHABI', 'Quits Quad', 'Reuters', 'ME'),
+    ('DENMARK', 'Nuclear deal', 'Reuters', 'EU'),
+    ('ARGENTINA', 'Passport cut', 'Reuters', 'SA'),
+    ('BRENT', 'Crude $95.33 up', 'Equiti', 'GL'),
+    ('BRAZIL', 'Airline $540m', 'Reuters', 'SA'),
+    ('GENEVA', 'El Niño record', 'Reuters', 'GL'),
+]
+
+NUMBERS = [
+    ('4', 'KILLED IN KYIV'),
+    ('5,366', 'NEPAL FLOOD TOLL'),
+    ('20:14', 'UTC CLIPPER FLYBY'),
+    ('$17BN', 'GOOGLE IN GEORGIA'),
+    ('40°C', 'SYDNEY HEATWAVE'),
+    ('20,000', 'TENTS FLOODED IN GAZA'),
+]
+
+REGIONS = [
+    ('NORTH AMERICA', 'NA'), ('SOUTH AMERICA', 'SA'), ('EUROPE', 'EU'),
+    ('MIDDLE EAST', 'ME'), ('AFRICA', 'AF'), ('ASIA', 'AS'),
+    ('OCEANIA', 'OC'), ('GLOBAL', 'GL'),
+]
+
+# Map pins: (card num, lon, lat, dx, dy) — dx/dy spread crowded pins,
+# with a leader line from the true spot to the dot.
 PINS = [
-    (1, 50.4, 30.5, 14, -10),
-    (2, 26.5, 56.5, 46, -20),
-    (3, 31.5, 34.5, -1, -11),
-    (4, 30.0, 126.0, 33, 11),
-    (5, 28.6, 77.2, 32, 13),
-    (6, 24.7, 46.7, 12, 14),
-    (7, 39.0, 117.0, 18, -16),
-    (8, 28.0, 85.0, -4, -8),
-    (9, 38.9, -77.0, -10, -16),
-    (10, 38.9, -77.0, 35, 11),
-    (11, -6.0, 155.0, 31, -7),
-    (12, 33.5, -82.9, -2, 26),
+    (1, 30.5, 50.4, 0, 0),
+    (2, 56.5, 26.5, 0, 0),
+    (3, 34.5, 31.5, 0, 0),
+    (4, 126.0, 30.0, 10, 4),
+    (5, 77.2, 28.6, -8, -8),
+    (6, 46.7, 24.7, 8, 8),
+    (7, 117.0, 39.0, -8, -8),
+    (8, 85.0, 28.0, 8, 6),
+    (9, 151.2, -33.9, 0, 0),
+    (10, -77.0, 38.9, 10, -8),
+    (11, -82.9, 33.5, -4, 10),
+    (12, -111.9, 40.8, 0, 0),
+]
+
+ORDER_TEXT = 'Thu 08:50 Kyiv mall hit, 4 killed - Hormuz tanker hit - Gaza storm - China jets'
+UTC_TEXT = '01:59 Riyadh tower - 08:50 Kyiv mall - India votes - Kim visit ends'
+DATE_CHECK = 'Every story here happened or was first reported on Thu 3 Dec 2026 - see LEFT OUT.'
+LEFT_OUT = ('Buffett 1 Dec - Estonia 1 Dec - Mauritania 224 (1-2 Dec) - '
+            'Kyiv toll 24 (2 Dec) - Kenya oil 2 Dec - Brazil GDP 2 Dec - '
+            'Sanchez/Duterte/Sarkozy 30 Nov')
+
+# ------------------------------------------------------------------- layout
+X0 = 14
+X1 = 1010
+CW = X1 - X0  # 996
+
+
+def band(x, y, w, h, c):
+    rect(x, y, w, h, c)
+
+
+def badge_w(label, size=11):
+    return int(text_w(label, size, 'sans_b')) + 12
+
+
+def badge_pill(x, y, label, color, size=11, h=16):
+    w = badge_w(label, size)
+    pill(x, y, w, h, color)
+    text(x + w // 2, y + h - 4, label, size, WHITE, 'sans_b', 'c')
+    return w
+
+
+def num_badge(x, y, n, size=16, s=24):
+    rect(x, y, s, s, NAVY)
+    text(x + s // 2, y + s - 5, str(n), size, WHITE, 'sans_b', 'c')
+
+
+def draw_big_card(card, x, y, w, h):
+    scene_h = 120
+    rect(x, y, w, h, PAPER)
+    rect_outline(x, y, w, h, LGREY, 1)
+    card['scene'](x + 1, y + 1, w - 2, scene_h)
+    num_badge(x + 1, y + 1, card['num'])
+    bw = badge_w(card['badge'][0], 11)
+    badge_pill(x + w - 1 - bw - 4, y + 5, card['badge'][0], card['badge'][1], 11, 16)
+    # location band
+    ly = y + 1 + scene_h
+    rect(x + 1, ly, w - 2, 18, NAVY)
+    text(x + 9, ly + 14, card['place'], 12, WHITE, 'sans_b')
+    # title, two lines
+    ty = ly + 18
+    for i, ln in enumerate(card['title']):
+        fit_check(ln, 19, 'serif_b', w - 16)
+        text(x + 8, ty + 21 + i * 21, ln, 19, INK, 'serif_b')
+    sy = ty + 21 * len(card['title'])
+    fit_check(card['sub'], 14, 'serif_b', w - 16)
+    text(x + 8, sy + 16, card['sub'], 14, INK, 'serif_b')
+    wy = sy + 16
+    for i, ln in enumerate(card['why']):
+        fit_check(ln, 12, 'serif', w - 16)
+        text(x + 8, wy + 13 + i * 13, ln, 12, RED, 'serif')
+    text(x + 8, wy + 13 * len(card['why']) + 12, 'Source: ' + card['src'],
+         10, GREY, 'sans_b')
+
+
+def draw_small_card(card, x, y, w, h):
+    scene_h = 72
+    rect(x, y, w, h, PAPER)
+    rect_outline(x, y, w, h, LGREY, 1)
+    card['scene'](x + 1, y + 1, w - 2, scene_h)
+    num_badge(x + 1, y + 1, card['num'], size=13, s=20)
+    bw = badge_w(card['badge'][0], 10)
+    badge_pill(x + w - 1 - bw - 4, y + 4, card['badge'][0], card['badge'][1], 10, 14)
+    ly = y + 1 + scene_h
+    rect(x + 1, ly, w - 2, 14, NAVY)
+    fit_check(card['place'], 11, 'sans_b', w - 12)
+    text(x + 7, ly + 11, card['place'], 11, WHITE, 'sans_b')
+    ty = ly + 14
+    for i, ln in enumerate(card['title']):
+        fit_check(ln, 15, 'serif_b', w - 12)
+        text(x + 6, ty + 17 + i * 17, ln, 15, INK, 'serif_b')
+    sy = ty + 17 * len(card['title'])
+    fit_check(card['sub'], 14.5, 'serif_b', w - 12)
+    text(x + 6, sy + 17, card['sub'], 14.5, INK, 'serif_b')
+
+# ------------------------------------------------------------------- page
+CONTINENTS = [
+    [(-168, 66), (-145, 70), (-125, 71), (-110, 73), (-95, 80), (-85, 74),
+     (-78, 71), (-75, 62), (-65, 60), (-55, 47), (-60, 45), (-70, 42),
+     (-74, 39), (-76, 35), (-80, 26), (-81, 25), (-84, 30), (-89, 21),
+     (-92, 15), (-97, 16), (-105, 20), (-110, 23), (-114, 29), (-120, 34),
+     (-124, 42), (-124, 49), (-130, 55), (-145, 60), (-158, 58), (-165, 60)],
+    [(-58, 64), (-52, 60), (-43, 60), (-40, 65), (-45, 70), (-55, 74),
+     (-62, 76), (-68, 76), (-60, 70)],
+    [(-80, 10), (-72, 12), (-64, 10), (-60, 8), (-52, 4), (-50, 0),
+     (-44, -3), (-38, -5), (-35, -9), (-38, -15), (-40, -22), (-46, -26),
+     (-52, -32), (-58, -35), (-62, -39), (-66, -42), (-68, -50), (-70, -54),
+     (-73, -50), (-73, -40), (-72, -30), (-70, -18), (-76, -12), (-80, -4)],
+    [(-17, 15), (-16, 21), (-10, 29), (-6, 34), (0, 36), (10, 37), (20, 32),
+     (30, 31), (34, 28), (36, 22), (40, 15), (44, 11), (48, 11), (51, 10),
+     (46, 4), (40, -2), (36, -12), (32, -20), (30, -28), (26, -34),
+     (20, -35), (16, -29), (13, -22), (12, -16), (9, -4), (9, 4), (-8, 5),
+     (-13, 8)],
+    [(-10, 36), (-9, 42), (-2, 44), (-2, 48), (0, 50), (3, 52), (7, 54),
+     (8, 57), (10, 59), (14, 58), (18, 56), (21, 55), (24, 58), (27, 60),
+     (30, 62), (30, 70), (35, 68), (40, 66), (44, 62), (44, 58), (40, 54),
+     (36, 50), (30, 46), (28, 44), (26, 40), (23, 36), (20, 40), (16, 44),
+     (12, 44), (8, 44), (4, 42), (0, 38), (-2, 37)],
+    [(30, 70), (40, 68), (50, 69), (60, 70), (70, 72), (80, 73), (90, 75),
+     (100, 77), (110, 77), (120, 73), (130, 72), (140, 72), (150, 70),
+     (158, 66), (162, 60), (158, 52), (150, 45), (142, 44), (140, 38),
+     (135, 34), (130, 31), (127, 35), (122, 32), (120, 25), (115, 22),
+     (110, 20), (108, 12), (105, 8), (100, 6), (97, 10), (94, 16), (91, 22),
+     (88, 22), (86, 20), (84, 19), (80, 13), (80, 8), (77, 8), (74, 15),
+     (70, 20), (66, 25), (62, 25), (58, 26), (55, 26), (52, 28), (50, 30),
+     (48, 30), (45, 29), (43, 33), (40, 36), (36, 36), (33, 40), (30, 42)],
+    [(113, -22), (114, -28), (115, -33), (118, -35), (124, -33), (129, -32),
+     (132, -32), (136, -35), (139, -37), (142, -39), (147, -39), (150, -37),
+     (153, -32), (153, -27), (150, -22), (146, -19), (142, -11), (140, -17),
+     (136, -12), (132, -11), (128, -14), (124, -16), (120, -19), (116, -20)],
 ]
 
 
-def draw_map(cv, x, y, w, h):
-    cv.set_clip((x, y, x + w, y + h))
-    cv.fill_rect(x, y, w, h, NAVY)
-    for gx in range(x + 30, x + w, 30):
-        cv.vline(gx, y, y + h - 1, (28, 44, 84))
-    for gy in range(y + 24, y + h, 24):
-        cv.hline(x, x + w - 1, gy, (28, 44, 84))
-    for poly_lonlat in CONTINENTS:
-        pts = [_proj(lon, lat) for lon, lat in poly_lonlat]
-        cv.poly(pts, CREAM)
-    for num, lat, lon, dx, dy in PINS:
-        px, py = _proj(lon, lat)
-        qx, qy = px + dx, py + dy
-        cv.line(px, py, qx, qy, (220, 225, 235), 1)
-        cv.circle(qx, qy, 8, RED)
-        cv.ring(qx, qy, 8, (255, 255, 255), 1)
-        draw_text(cv, "sans_b", 10, qx, qy + 4, str(num), WHITE, "c")
-    cv.reset_clip()
+def draw_list_row(cx, base, n, row):
+    place, title, src, reg = row
+    text(cx + 4, base, str(n), 16, INK, 'serif_b')
+    text(cx + 32, base, place, 16, REG[reg], 'sans_b')
+    pw = text_w(place, 16, 'sans_b')
+    sw = text_w(src, 10, 'sans_b')
+    tx = cx + 32 + pw + 8
+    maxw = cx + 312 - sw - 4 - tx
+    fit_check(title, 16, 'serif_b', maxw)
+    text(tx, base, title, 16, INK, 'serif_b')
+    text(cx + 312, base, src, 10, GREY, 'sans_b', 'r')
 
 
-# ---- the 38 verified stories ----
+def draw_map(x, y, w, h):
+    rect(x, y, w, h, (13, 38, 68))
+    for lon in range(-150, 181, 30):
+        gx = x + (lon + 180) / 360.0 * w
+        line(gx, y, gx, y + h, (24, 52, 84), 1)
+    for lat in range(-60, 91, 30):
+        gy = y + (90 - lat) / 150.0 * h
+        line(x, gy, x + w, gy, (24, 52, 84), 1)
 
-BADGE_COLORS = {
-    "CONFIRMED": GREEN,
-    "CLAIM": RED,
-    "OFFICIAL": BLUE,
-    "REPORTED": (212, 164, 32),
-}
+    def proj(lon, lat):
+        return (x + (lon + 180) / 360.0 * w, y + (90 - lat) / 150.0 * h)
 
-# (scene, place, badge, [title lines], subtitle, [why lines])
-BIG_CARDS = [
-    (scene_kyiv, "KYIV", "CONFIRMED",
-     ["MISSILE HITS KYIV", "MALL - 4 KILLED"],
-     "Oasis mall - 4 killed, 7 wounded",
-     ["WHY: A crowded mall, hit on a weekday morning.",
-      "The mall sits above a metro station."]),
-    (scene_hormuz, "HORMUZ STRAIT", "CLAIM",
-     ["LNG TANKER HIT IN", "HORMUZ STRAIT"],
-     "LNG carrier hit in the strait",
-     ["WHY: Tankers in the strait are now targets.",
-      "Brent crude jumped past $95 a barrel."]),
-    (scene_gaza, "GAZA", "CONFIRMED",
-     ["STORM FLOODS 20,000", "GAZA TENTS"],
-     "Storm floods 20,000 tents",
-     ["WHY: Families are sheltering in tents, not homes.",
-      "67 sites flooded; a 5-year-old drowned."]),
-]
-
-SMALL_CARDS = [
-    (scene_jets, "EAST CHINA SEA", "OFFICIAL",
-     ["CHINA JETS PATROL;", "JAPAN SCRAMBLES"], "Jets patrol, Japan alert"),
-    (scene_india, "NEW DELHI", "OFFICIAL",
-     ["INDIA VOTES 850", "SEATS, 33% WOMEN"], "Lok Sabha to 850 seats"),
-    (scene_riyadh, "RIYADH", "OFFICIAL",
-     ["HOUTHI DEBRIS HITS", "RIYADH TOWER"], "Debris hits tower, 4 hurt"),
-    (scene_kim, "TIANJIN", "CONFIRMED",
-     ["KIM'S CHINA VISIT", "ENDS IN TIANJIN"], "Visit ends in Tianjin"),
-    (scene_nepal, "NEPAL", "OFFICIAL",
-     ["NEPAL FLOOD TOLL", "NOW 5,366"], "3,915 declared dead"),
-    (scene_court, "WASHINGTON", "REPORTED",
-     ["COURT MAY END", "AR-15 BANS"], "Split on AR-15 bans"),
-    (scene_trump, "WASHINGTON", "REPORTED",
-     ["TRUMP: $1.5TN", "CANNOT BE CUT"], "$1.5tn military budget"),
-    (scene_bougainville, "BOUGAINVILLE", "OFFICIAL",
-     ["PNG REJECTS", "BOUGAINVILLE 81-25"], "Vote rejected 81-25"),
-    (scene_google, "GEORGIA", "REPORTED",
-     ["GOOGLE TO SPEND", "$17BN IN GEORGIA"], "Data centres in Georgia"),
-    (scene_clipper, "SPACE", "OFFICIAL",
-     ["EUROPA CLIPPER", "FLIES BY EARTH"], "20:14 UTC, 3,200 km"),
-]
-
-# (number, place, title, source, region color)
-LIST_ROWS = [
-    (14, "DETROIT", "Ford recall 704,152", "AP", BLUE),
-    (15, "HORMUZ", "Tanker hits mine", "Reuters", RED),
-    (16, "HORMUZ", "US stops 12 drones", "NYT", RED),
-    (17, "BERLIN", "Envoy summoned", "Reuters", PURPLE),
-    (18, "D.C.", "Epstein bill to Trump", "CNN", BLUE),
-    (19, "ISRAEL", "Eisenkot deal back", "Reuters", RED),
-    (20, "SEOUL", "Kim term upheld", "Reuters", GREEN),
-    (21, "NOVEMBER", "Month past 2\u00b0C", "AP", GREY),
-    (22, "SUDAN", "Famine 'flashing red'", "AP", ORANGE),
-    (23, "FBI", "Yadav worked for RAW", "FBI", BLUE),
-    (24, "RUSSIA", "Petrol output -24%", "Reuters", PURPLE),
-    (25, "CHINA", "Space weapon test", "Pentagon", GREEN),
-    (26, "OPENAI", "GPT-6 saved", "Reuters", GREY),
-    (27, "PARIS", "Macron on AI hiring", "Reuters", PURPLE),
-    (28, "OSLO", "Nobel chair ousted", "CNN", PURPLE),
-    (29, "NATO", "Rubio war warning", "Reuters", PURPLE),
-    (30, "ARGENTINA", "BHP $8.7bn", "Reuters", BROWN),
-    (31, "INDIA", "Accenture Jio $480m", "Reuters", GREEN),
-    (32, "MALAYSIA", "PM acquitted", "Reuters", GREEN),
-    (33, "JERUSALEM", "Bread listed", "UN", RED),
-    (34, "LOS ANGELES", "Wildlife bridge", "AP", BLUE),
-    (35, "ABU DHABI", "Quits Quad", "Reuters", RED),
-    (36, "DENMARK", "Nuclear deal", "Reuters", PURPLE),
-    (37, "ARGENTINA", "Passports cut", "Reuters", BROWN),
-    (38, "BRENT", "Crude $95.33 up", "Equiti", GREY),
-]
-
-IN_NUMBERS = [
-    ("4", "KILLED IN KYIV", WHITE),
-    ("5,366", "NEPAL FLOOD TOLL", WHITE),
-    ("20:14", "UTC CLIPPER FLYBY", GOLD),
-    ("$17BN", "GOOGLE IN GEORGIA", WHITE),
-    ("850", "SEATS IN INDIA'S HOUSE", WHITE),
-    ("20,000", "TENTS FLOODED IN GAZA", WHITE),
-]
+    for cont in CONTINENTS:
+        poly([proj(lon, lat) for lon, lat in cont], (232, 223, 200))
+    for num, lon, lat, dx, dy in PINS:
+        px, py = proj(lon, lat)
+        if dx or dy:
+            line(px, py, px + dx, py + dy, (255, 255, 255), 1)
+            px += dx
+            py += dy
+        circle(px, py, 7, RED)
+        text(px, py + 3, str(num), 9, WHITE, 'sans_b', 'c')
 
 
-def strip(cv, y, h, label, text):
-    cv.fill_rect(12, y, 1000, h, NAVY)
-    draw_text(cv, "serif_b", 13, 18, y + h - 10, label, RED)
-    draw_text(cv, "serif_b", 16, 192, y + h - 9, text, WHITE)
-
-
-def badge(cv, x, y, text, size):
-    w = int(text_width("sans_b", size, text)) + 16
-    cv.fill_rect(x - w, y, w, size + 7, BADGE_COLORS[text])
-    draw_text(cv, "sans_b", size, x - w // 2, y + size + 1, text, WHITE, "c")
-
-
-def draw_card_number(cv, x, y, num, size):
-    side = size + 8
-    cv.fill_rect(x, y, side, side, NAVY)
-    draw_text(cv, "serif_b", size, x + side // 2,
-              y + side // 2 + int(size * 0.73) // 2, str(num), WHITE, "c")
+def draw_info_box(x, y, w, h, header, body, size):
+    rect(x, y, w, h, PAPER)
+    rect_outline(x, y, w, h, RED, 1)
+    text(x + 8, y + 15, header, 12, RED, 'sans_b')
+    lines = wrap(body, size, 'serif', w - 16, maxlines=3)
+    for i, ln in enumerate(lines):
+        text(x + 8, y + 32 + i * 14, ln, size, INK, 'serif')
 
 
 def build():
-    cv = CV(W, H, CREAM)
-    cv.outline_rect(3, 3, 1018, 1018, NAVY, 3)
-    cv.outline_rect(9, 9, 1006, 1006, NAVY, 1)
-    draw_text(cv, "serif_b", 44, 512, 47, "THE WORLD TODAY", NAVY, "c")
-    cv.fill_rect(10, 55, 1004, 2, NAVY)
-    draw_text(cv, "serif_b", 14, 512, 70,
-              "THURSDAY 3 DECEMBER 2026 - 38 STORIES - 8 REGIONS", NAVY, "c")
-    edges = [12, 191, 369, 473, 624, 722, 797, 909, 1012]
-    for i, (name, col) in enumerate(REGIONS):
-        x0 = edges[i]
-        x1 = edges[i + 1]
-        cv.fill_rect(x0, 77, x1 - x0, 18, col)
-        draw_text(cv, "sans_b", 11, (x0 + x1) // 2, 90, name, WHITE, "c")
-    strip(cv, 97, 26, "THE DAY IN ORDER",
-          "Thu 08:50 Kyiv mall hit, 4 killed - Hormuz tanker hit - Gaza storm - China jets")
-    strip(cv, 125, 26, "THE DAY IN UTC",
-          "01:59 Riyadh tower - 08:50 Kyiv mall - India votes - Kim visit ends")
-    big_x = [12, 347, 682]
-    for i, (fn, place, bdg, lines, sub, why) in enumerate(BIG_CARDS):
-        x = big_x[i]
-        y0 = 155
-        w = 330
-        cv.fill_rect(x, y0, w, 240, WHITE)
-        cv.outline_rect(x, y0, w, 240, NAVY, 1)
-        fn(cv, x, y0, w, 135)
-        draw_card_number(cv, x, y0, i + 1, 18)
-        badge(cv, x + w - 4, y0, bdg, 11)
-        bar_w = int(text_width("serif_b", 13, place)) + 14
-        cv.fill_rect(x, y0 + 115, bar_w, 20, NAVY)
-        draw_text(cv, "serif_b", 13, x + 7, y0 + 130, place, WHITE)
-        draw_text(cv, "serif_b", 22, x + 12, y0 + 157, lines[0], BLACK)
-        draw_text(cv, "serif_b", 22, x + 12, y0 + 179, lines[1], BLACK)
-        draw_fit(cv, "serif_b", sub, w - 24, x + 12, y0 + 198, BLACK, 16, 13)
-        draw_fit(cv, "serif", why[0], w - 24, x + 12, y0 + 211, RED, 12, 10)
-        draw_fit(cv, "serif", why[1], w - 24, x + 12, y0 + 223, RED, 12, 10)
-        draw_text(cv, "serif", 11, x + 12, y0 + 237, "Source: Reuters", MIDGREY)
-    small_x = [12, 213, 414, 615, 816]
-    for i, (fn, place, bdg, lines, sub) in enumerate(SMALL_CARDS):
-        row = i // 5
-        col = i % 5
-        x = small_x[col]
-        y0 = 401 if row == 0 else 556
-        w = 196
-        cv.fill_rect(x, y0, w, 150, WHITE)
-        cv.outline_rect(x, y0, w, 150, NAVY, 1)
-        fn(cv, x, y0, w, 77)
-        draw_card_number(cv, x, y0, i + 4, 15)
-        badge(cv, x + w - 3, y0, bdg, 9)
-        cv.fill_rect(x, y0 + 69, w, 8, NAVY)
-        draw_text(cv, "serif_b", 8, x + 6, y0 + 76, place, WHITE)
-        draw_fit(cv, "serif_b", lines[0], w - 20, x + 10, y0 + 97, BLACK, 15, 12)
-        draw_fit(cv, "serif_b", lines[1], w - 20, x + 10, y0 + 119, BLACK, 15, 12)
-        draw_fit(cv, "serif_b", sub, w - 20, x + 10, y0 + 142, BLACK, 14, 11)
-    cv.fill_rect(12, 710, 1000, 40, NAVY)
-    draw_text(cv, "serif_b", 11, 18, 733, "IN NUMBERS", RED)
-    for i, (num, label, col) in enumerate(IN_NUMBERS):
-        cx = 185 + i * 140
-        draw_text(cv, "serif_b", 22, cx, 737, num, col, "c")
-        draw_text(cv, "sans_b", 9, cx, 748, label, (210, 215, 225), "c")
-    cv.fill_rect(12, 754, 640, 20, NAVY)
-    draw_text(cv, "serif_b", 13, 18, 768, "THE REST OF THE DAY - 14 TO 38", WHITE)
-    cv.fill_rect(660, 754, 352, 20, NAVY)
-    draw_text(cv, "serif_b", 13, 666, 768, "WORLD MAP - 12 PINNED, 13 IN SPACE", WHITE)
-    for col_i in range(2):
-        x0 = 14 if col_i == 0 else 334
-        rows = 13 if col_i == 0 else 12
-        for r in range(rows):
-            num, place, title, src, col = LIST_ROWS[col_i * 13 + r]
-            by = 796 + r * 16.7
-            draw_text(cv, "serif_b", 16, x0 + 6, by, "%02d" % num, col)
-            draw_text(cv, "serif_b", 16, x0 + 34, by, place, col)
-            tx = x0 + 34 + text_width("serif_b", 16, place) + 8
-            draw_text(cv, "serif", 16, tx, by, title, BLACK)
-            draw_text(cv, "sans_b", 9, x0 + 316, by - 3, src, MIDGREY, "r")
-    draw_map(cv, 660, 784, 352, 96)
-    cv.outline_rect(660, 884, 352, 46, RED, 2)
-    draw_text(cv, "serif_b", 12, 668, 898, "DATE CHECK", RED)
-    draw_text(cv, "serif", 12, 668, 910,
-              "Every story here happened or was first", BLACK)
-    draw_text(cv, "serif", 12, 668, 922,
-              "reported on Thu 3 Dec 2026 - see LEFT OUT.", BLACK)
-    cv.outline_rect(660, 934, 352, 52, RED, 2)
-    draw_text(cv, "serif_b", 12, 668, 948, "LEFT OUT:", RED)
-    draw_text(cv, "serif", 11, 668, 960,
-              "Buffett died 1 Dec - Estonia shut 1 Dec", BLACK)
-    draw_text(cv, "serif", 11, 668, 972,
-              "Mauritania boat 224 (1-2 Dec) - Kyiv Wed toll 24 (2 Dec)", BLACK)
-    draw_text(cv, "serif", 11, 668, 984,
-              "Sanchez 30 Nov - Duterte plea 30 Nov - Sarkozy 30 Nov", BLACK)
-    return cv
+    rect(0, 0, W, H, CREAM)
+    # masthead
+    rect(X0, 12, CW, 46, NAVY)
+    text(512, 50, 'THE WORLD TODAY', 42, (250, 246, 236), 'serif_b', 'c')
+    rect(X0, 58, CW, 18, NAVY)
+    n = len(BIG) + len(SMALL) + len(LIST)
+    text(512, 73, 'THURSDAY 3 DECEMBER 2026 - %d STORIES - 8 REGIONS' % n,
+         15, GOLD, 'serif_b', 'c')
+    # region strip
+    widths = [125, 125, 124, 125, 124, 125, 124, 124]
+    rx = X0
+    for (name, key), w in zip(REGIONS, widths):
+        rect(rx, 78, w, 16, REG[key])
+        text(rx + w // 2, 91, name, 11, WHITE, 'sans_b', 'c')
+        rx += w
+    # ORDER / UTC strips
+    rect(X0, 96, CW, 20, NAVY)
+    text(X0 + 8, 113, 'THE DAY IN ORDER', 13, (255, 90, 80), 'sans_b')
+    fit_check(ORDER_TEXT, 15, 'serif', 814)
+    text(X0 + 182, 113, ORDER_TEXT, 15, WHITE, 'serif')
+    rect(X0, 118, CW, 20, NAVY)
+    text(X0 + 8, 135, 'THE DAY IN UTC', 13, (255, 90, 80), 'sans_b')
+    fit_check(UTC_TEXT, 15, 'serif', 814)
+    text(X0 + 182, 135, UTC_TEXT, 15, WHITE, 'serif')
+    # big cards
+    bx = X0
+    for card in BIG:
+        draw_big_card(card, bx, 141, 326, 242)
+        bx += 326 + 9
+    # small cards, two rows of five
+    sx = X0
+    for card in SMALL[:5]:
+        draw_small_card(card, sx, 386, 192, 144)
+        sx += 192 + 9
+    sx = X0
+    for card in SMALL[5:]:
+        draw_small_card(card, sx, 533, 192, 144)
+        sx += 192 + 9
+    # IN NUMBERS
+    rect(X0, 680, CW, 36, NAVY)
+    text(X0 + 8, 704, 'IN NUMBERS', 12, (255, 90, 80), 'sans_b')
+    for i, (val, lab) in enumerate(NUMBERS):
+        cx = 110 + i * 150 + 75
+        text(cx, 701, val, 24, GOLD, 'serif_b', 'c')
+        text(cx, 714, lab, 9, WHITE, 'sans_b', 'c')
+    # bottom headers
+    rect(X0, 719, 640, 24, NAVY)
+    text(X0 + 8, 736, 'THE REST OF THE DAY - 14 TO %d' % (13 + len(LIST)),
+         14, WHITE, 'serif_b')
+    rect(662, 719, 348, 24, NAVY)
+    text(670, 736, 'WORLD MAP - 12 PINNED, 13 IN SPACE', 12, WHITE, 'sans_b')
+    # list, two columns of fifteen; first ink top clears the header band
+    for i, row in enumerate(LIST):
+        col = 0 if i < 15 else 1
+        cx = X0 if col == 0 else 338
+        r = i % 15
+        draw_list_row(cx, 759 + r * 16.7, 14 + i, row)
+    # map + date check + left out
+    draw_map(662, 747, 348, 130)
+    draw_info_box(662, 881, 348, 52, 'DATE CHECK', DATE_CHECK, 11)
+    draw_info_box(662, 937, 348, 64, 'LEFT OUT:', LEFT_OUT, 11)
+    # frames
+    rect_outline(4, 4, 1016, 1016, INK, 2)
+    rect_outline(10, 10, 1004, 1004, INK, 1)
 
 
 def main():
-    cv = build()
-    outdir = os.environ.get("MAKEFUN_OUTPUT_DIR", ".")
-    path = os.path.join(outdir, "entry.png")
-    n = write_png(path, cv)
+    build()
+    outdir = os.environ.get('MAKEFUN_OUTPUT_DIR', '.')
+    path = os.path.join(outdir, 'entry.png')
+    n = write_png(path, W, H)
+    with open(path, 'rb') as f:
+        md5 = hashlib.md5(f.read()).hexdigest()
+    print('wrote %s (%d bytes) md5 %s' % (path, n, md5))
     if OVERFLOWS:
-        print("OVERFLOWS:", OVERFLOWS, file=sys.stderr)
+        print('OVERFLOWS: %d' % len(OVERFLOWS))
+        for o in OVERFLOWS[:40]:
+            print('  ' + o)
     else:
-        print("no overflows")
-    print("wrote", path, n, "bytes")
+        print('no overflows')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
