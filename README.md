@@ -1,61 +1,43 @@
-# THE WORLD TODAY — Thursday 3 December 2026
+# The World Today — Thursday 3 December 2026
 
-[![make.fun · news-image-20261203](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
-[![rank](https://make.fun/badge/news-image-20261203/chocolatos72/world-news-03-dec-2026/rank.svg)](https://make.fun/bounty/news-image-20261203/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
-[![reward](https://make.fun/badge/news-image-20261203/chocolatos72/world-news-03-dec-2026/reward.svg)](https://make.fun/bounty/news-image-20261203?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203)
+[![make.fun](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203)
+[![rank](https://make.fun/badge/news-image-20261203/chocolatos72/world-news-03-dec-2026/rank.svg)](https://make.fun/bounty/news-image-20261203)
+[![reward](https://make.fun/badge/news-image-20261203/chocolatos72/world-news-03-dec-2026/reward.svg)](https://make.fun/bounty/news-image-20261203)
 
-One image that sums up the world's news of Thursday 3 December 2026 —
-43 verified stories, 13 of them pictured, in a newspaper page drawn
-entirely by code. Entry for the
-[make.fun bounty news-image-20261203](https://make.fun/bounty/news-image-20261203).
+One image summing up the world's news of Thursday 3 December 2026:
+**45 verified stories, 13 of them pictured, across 9 regions.**
 
-## What is on the page
+## The day
 
-- **Lead:** a missile hits the Oasis mall in Kyiv, Obolon, on Thursday
-  morning — 4 killed, 7 wounded.
-- **13 pictured stories** (Kyiv, Hormuz Strait, Gaza, East China Sea,
-  New Delhi, Riyadh, Tianjin, Nepal, Sydney heatwave, Washington,
-  Georgia, Utah iguana research, and Europa Clipper's Earth flyby in
-  space), each with a source badge (CONFIRMED / OFFICIAL / REPORTED /
-  CLAIM), a location tag, a one-line subtitle, and — on the three big
-  cards — a WHY line and its source.
-- **The rest of the day, 14 to 43:** a two-column list with a source
-  outlet on every row.
-- **In numbers:** 4 killed in Kyiv, 5,366 Nepal flood toll, 20:14 UTC
-  Clipper flyby, $17bn Google in Georgia, 40°C Sydney heatwave,
-  20,000 tents flooded in Gaza.
-- **World map:** 12 stories pinned, the 13th in space.
-- **Date check:** every story here happened or was first reported on
-  Thu 3 Dec 2026. Stories that were actually 1–2 Dec (Buffett, the
-  Mauritania boat, Kyiv's Wednesday toll, Kenya oil, Brazil GDP,
-  Sánchez, Duterte, Sarkozy) are named in LEFT OUT instead of being
-  drawn as 3 Dec news.
+The lead is the missile strike on the Oasis shopping mall in Kyiv's
+Obolon district on Thursday morning (~08:50, 4 killed, 7+ wounded) —
+the only genuine Thursday-morning lead of the day. Around it: the LNG
+tanker hit in the Strait of Hormuz, the storm flooding 20,000 tents in
+Gaza, China jets patrolling as Japan scrambles, India's vote to expand
+its parliament to 850 seats with a third reserved for women, the Houthi
+missile debris hitting a Riyadh tower, Kim Jong Un's China visit ending
+in Tianjin, Nepal's flood toll reaching 5,366, Australia's 40°C
+heatwave, Trump's $1.5tn budget call, Google's $17bn Georgia data
+centres, an iguana protein that cuts dengue 10,000-fold, and the Europa
+Clipper's Earth flyby at 20:14 UTC.
 
-## How it works
+Every pictured card carries a two-line WHY — why the story matters —
+and every story carries a source badge (CONFIRMED / CLAIM / OFFICIAL /
+REPORTED). DATE CHECK and LEFT OUT name the big stories that are NOT
+3 December, with their real dates (Buffett 1 Dec, Mauritania boat 224
+1–2 Dec, Kyiv's Wednesday toll of 24 on 2 Dec, Kenya oil 2 Dec,
+Brazil GDP 2 Dec, Sánchez/Duterte/Sarkozy 30 Nov).
 
-`main.py` is pure Python 3.13 standard library. It draws the page on a
-1024×1024 canvas and writes `/output/entry.png` (PNG, ≤ 1 MiB).
+## How it is built
 
-The print-style serif type comes from the system DejaVu fonts: glyph
-bitmaps are extracted at 56 px, compressed into the embedded font blob
-in `main.py`, and rendered by area-averaging down to each target size
-with a gamma lift so small text stays dark and sharp. No photos are
-used — every scene is drawn by the program.
+`main.py` (Python 3.13, standard library only) draws the whole page
+with code — no photos, no network. It writes `/output/entry.png`
+(1024×1024 PNG, under 1 MiB, deterministic: two runs are
+byte-identical). The serif type comes from a slimmed bitmap font
+extracted from DejaVu Serif Bold (used glyphs only).
 
 ## Run it
 
 ```sh
 python3 main.py
 ```
-
-Set `MAKEFUN_OUTPUT_DIR` to choose where `entry.png` is written
-(default: the current directory).
-
-## Determinism
-
-No clock, no randomness, no network. Two runs write byte-identical
-PNGs.
-
-## License
-
-MIT — see `LICENSE`.
